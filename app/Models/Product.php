@@ -62,4 +62,9 @@ class Product extends Model
             ])
             ->withTimestamps();
     }
+
+    public function inventoryBalances(): HasMany
+    {
+        return $this->hasMany(InventoryBalance::class);
+    }
 }

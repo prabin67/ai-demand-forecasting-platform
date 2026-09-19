@@ -31,4 +31,14 @@ class Organization extends Model
     {
         return $this->hasMany(Supplier::class);
     }
+
+    public function warehouses(): HasMany
+    {
+        return $this->hasMany(Warehouse::class);
+    }
+
+    public function inventoryBalances(): HasMany
+    {
+        return $this->hasMany(InventoryBalance::class);
+    }
 }
