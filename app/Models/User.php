@@ -15,6 +15,7 @@ use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use App\Enums\Permission as PermissionEnum;
 
 /**
  * @property int $id
@@ -49,7 +50,7 @@ class User extends Authenticatable implements PasskeyUser
         ];
     }
 
-        /**
+    /**
      * The organization this user belongs to.
      */
     public function organization(): BelongsTo
@@ -64,7 +65,27 @@ class User extends Authenticatable implements PasskeyUser
         $initials = Str::initials($this->name, true);
 
         return Str::length($initials) > 1
-            ? Str::substr($initials, 0, 1).Str::substr($initials, -1)
+            ? Str::substr($initials, 0, 1) . Str::substr($initials, -1)
             : $initials;
+    }
+
+    public function role(): BelongsTo
+    {
+        return $this->belongsTo(Role::class);
+    }
+
+    public function hasPermission(PermissionEnum|string $permission): bool
+    {
+        return $this->role?->hasPermission($permission) ?? false;
+    }
+
+    /**
+     * Whether this user may act on a record belonging to an organization.
+     */
+    public function belongsToOrganization(?int $organizationId): bool
+    {
+        return $organizationId !== null
+            && $this->organization_id !== null
+            && $this->organization_id === $organizationId;
     }
 }

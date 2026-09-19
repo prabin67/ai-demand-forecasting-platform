@@ -46,4 +46,9 @@ class Organization extends Model
     {
         return $this->hasMany(InventoryTransaction::class);
     }
+
+    public function roles(): HasMany
+    {
+        return $this->hasMany(Role::class);
+    }
 }
