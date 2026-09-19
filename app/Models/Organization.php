@@ -17,4 +17,9 @@ class Organization extends Model
     {
         return $this->hasMany(User::class);
     }
+
+    public function categories(): HasMany
+    {
+        return $this->hasMany(Category::class);
+    }
 }
