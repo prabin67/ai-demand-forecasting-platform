@@ -67,4 +67,9 @@ class Product extends Model
     {
         return $this->hasMany(InventoryBalance::class);
     }
+
+    public function inventoryTransactions(): HasMany
+    {
+        return $this->hasMany(InventoryTransaction::class);
+    }
 }
