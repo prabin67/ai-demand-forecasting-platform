@@ -26,4 +26,9 @@ class Organization extends Model
     {
         return $this->hasMany(Product::class);
     }
+
+    public function suppliers(): HasMany
+    {
+        return $this->hasMany(Supplier::class);
+    }
 }
