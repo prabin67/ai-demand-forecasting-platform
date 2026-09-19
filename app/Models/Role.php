@@ -8,10 +8,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Models\Concerns\BelongsToOrganization;
 
 class Role extends Model
 {
-    use HasFactory;
+    use HasFactory, BelongsToOrganization;
 
     protected $fillable = ['name', 'slug', 'description'];
 
@@ -48,7 +49,7 @@ class Role extends Model
     public function syncPermissions(array $permissions): void
     {
         $names = array_map(
-            fn ($p) => $p instanceof PermissionEnum ? $p->value : $p,
+            fn($p) => $p instanceof PermissionEnum ? $p->value : $p,
             $permissions,
         );
 
