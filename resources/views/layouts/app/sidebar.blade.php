@@ -15,6 +15,7 @@
                     <flux:sidebar.item icon="home" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>
                         {{ __('Dashboard') }}
                     </flux:sidebar.item>
+                    <flux:navlist.item icon="tag" :href="route('categories.index')" wire:navigate>Categories</flux:navlist.item>
                 </flux:sidebar.group>
             </flux:sidebar.nav>
 
