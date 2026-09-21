@@ -1,0 +1,303 @@
+<?php
+
+namespace App\Services\Import;
+
+use App\Enums\ImportStatus;
+use App\Enums\InventoryTransactionType;
+use App\Models\ImportError;
+use App\Models\ImportRun;
+use App\Models\InventoryTransaction;
+use App\Models\Product;
+use App\Models\Warehouse;
+use App\Services\Inventory\InventoryLedger;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
+
+class SalesHistoryImporter
+{
+    private const CHUNK_SIZE = 500;
+
+    /** @var array<string, int> */
+    private array $productCache = [];
+
+    /** @var array<string, int> */
+    private array $warehouseCache = [];
+
+    private ?int $defaultWarehouseId = null;
+
+    public function __construct(
+        private readonly InventoryLedger $ledger,
+    ) {
+    }
+
+    public function import(ImportRun $run): void
+    {
+        $run->update([
+            'status' => ImportStatus::Processing,
+            'started_at' => now(),
+        ]);
+
+        try {
+            $this->process($run);
+        } catch (Throwable $e) {
+            $run->update([
+                'status' => ImportStatus::Failed,
+                'error_message' => $e->getMessage(),
+                'completed_at' => now(),
+            ]);
+
+            throw $e;
+        }
+    }
+
+    private function process(ImportRun $run): void
+    {
+        $reader = new CsvReader(Storage::disk('local')->path($run->stored_path));
+
+        $this->primeCaches($run->organization_id);
+
+        $imported = 0;
+        $skipped = 0;
+        $failed = 0;
+        $total = 0;
+
+        $pending = [];
+        $touchedPairs = [];
+
+        foreach ($reader->rows() as $rowNumber => $row) {
+            $total++;
+
+            try {
+                $parsed = $this->parseRow($run, $rowNumber, $row);
+            } catch (RowException $e) {
+                $failed++;
+                $this->recordError($run, $rowNumber, $e->column, $e->getMessage(), $row);
+
+                continue;
+            }
+
+            if ($this->isDuplicate($parsed)) {
+                $skipped++;
+
+                continue;
+            }
+
+            $pending[] = $parsed;
+            $touchedPairs[$parsed['product_id'].':'.$parsed['warehouse_id']] = [
+                $parsed['product_id'],
+                $parsed['warehouse_id'],
+            ];
+
+            if (count($pending) >= self::CHUNK_SIZE) {
+                $imported += $this->flush($pending);
+                $pending = [];
+            }
+        }
+
+        if ($pending !== []) {
+            $imported += $this->flush($pending);
+        }
+
+        $this->rebuildBalances($run, $touchedPairs);
+
+        $run->update([
+            'status' => $failed > 0 ? ImportStatus::CompletedWithErrors : ImportStatus::Completed,
+            'total_rows' => $total,
+            'imported_rows' => $imported,
+            'skipped_rows' => $skipped,
+            'failed_rows' => $failed,
+            'completed_at' => now(),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function parseRow(ImportRun $run, int $rowNumber, array $row): array
+    {
+        $sku = $row['sku'] ?? '';
+
+        if ($sku === '') {
+            throw new RowException('SKU is missing.', 'sku');
+        }
+
+        $productId = $this->productCache[strtolower($sku)] ?? null;
+
+        if ($productId === null) {
+            throw new RowException("No product found with SKU \"{$sku}\".", 'sku');
+        }
+
+        $warehouseId = $this->resolveWarehouse($row['warehouse_code'] ?? null);
+
+        $occurredAt = $this->parseDate($row['date'] ?? '');
+
+        $quantity = $this->parseQuantity($row['quantity'] ?? '');
+
+        return [
+            'organization_id' => $run->organization_id,
+            'product_id' => $productId,
+            'warehouse_id' => $warehouseId,
+            'type' => InventoryTransactionType::Sale->value,
+            'quantity_change' => -abs($quantity),
+            'unit_cost' => $this->parseOptionalDecimal($row['unit_price'] ?? null),
+            'occurred_at' => $occurredAt,
+            'reference_type' => 'import',
+            'reference_id' => $run->id,
+            'batch_reference' => $run->batch_reference,
+            'notes' => $row['reference'] ?? null,
+            'created_by' => $run->user_id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+    }
+
+       private function parseDate(string $value): CarbonImmutable
+    {
+        if ($value === '') {
+            throw new RowException('Date is missing.', 'date');
+        }
+
+        foreach (['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'Y/m/d', 'Y-m-d H:i:s'] as $format) {
+            try {
+                $parsed = CarbonImmutable::createFromFormat($format, $value);
+            } catch (\Throwable) {
+                continue;
+            }
+
+            if ($parsed === false || $parsed->format($format) !== $value) {
+                continue;
+            }
+
+            if ($parsed->isFuture()) {
+                throw new RowException("Date \"{$value}\" is in the future.", 'date');
+            }
+
+            return $parsed->startOfDay();
+        }
+
+        throw new RowException("Could not read the date \"{$value}\".", 'date');
+    }
+
+    private function parseQuantity(string $value): float
+    {
+        if ($value === '') {
+            throw new RowException('Quantity is missing.', 'quantity');
+        }
+
+        $clean = str_replace([',', ' '], '', $value);
+
+        if (! is_numeric($clean)) {
+            throw new RowException("Quantity \"{$value}\" is not a number.", 'quantity');
+        }
+
+        $quantity = (float) $clean;
+
+        if ($quantity == 0.0) {
+            throw new RowException('Quantity is zero.', 'quantity');
+        }
+
+        return $quantity;
+    }
+
+    private function parseOptionalDecimal(?string $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        $clean = str_replace([',', ' '], '', $value);
+
+        return is_numeric($clean) ? $clean : null;
+    }
+
+    private function resolveWarehouse(?string $code): int
+    {
+        if ($code === null || $code === '') {
+            if ($this->defaultWarehouseId === null) {
+                throw new RowException(
+                    'No warehouse given and no default warehouse is set.',
+                    'warehouse_code',
+                );
+            }
+
+            return $this->defaultWarehouseId;
+        }
+
+        $id = $this->warehouseCache[strtolower($code)] ?? null;
+
+        if ($id === null) {
+            throw new RowException("No warehouse found with code \"{$code}\".", 'warehouse_code');
+        }
+
+        return $id;
+    }
+
+    private function isDuplicate(array $parsed): bool
+    {
+        return InventoryTransaction::query()
+            ->where('product_id', $parsed['product_id'])
+            ->where('warehouse_id', $parsed['warehouse_id'])
+            ->where('occurred_at', $parsed['occurred_at'])
+            ->where('type', InventoryTransactionType::Sale->value)
+            ->when(
+                $parsed['notes'] !== null && $parsed['notes'] !== '',
+                fn ($q) => $q->where('notes', $parsed['notes']),
+                fn ($q) => $q->where('quantity_change', $parsed['quantity_change']),
+            )
+            ->exists();
+    }
+
+    private function flush(array $rows): int
+    {
+        DB::table('inventory_transactions')->insert($rows);
+
+        return count($rows);
+    }
+
+    private function rebuildBalances(ImportRun $run, array $pairs): void
+    {
+        foreach ($pairs as [$productId, $warehouseId]) {
+            $this->ledger->recalculate($productId, $warehouseId, $run->organization_id);
+        }
+    }
+
+    private function primeCaches(int $organizationId): void
+    {
+        $this->productCache = Product::withoutGlobalScopes()
+            ->where('organization_id', $organizationId)
+            ->pluck('id', 'sku')
+            ->mapWithKeys(fn ($id, $sku) => [strtolower($sku) => $id])
+            ->all();
+
+        $warehouses = Warehouse::withoutGlobalScopes()
+            ->where('organization_id', $organizationId)
+            ->get(['id', 'code', 'is_default']);
+
+        $this->warehouseCache = $warehouses
+            ->mapWithKeys(fn ($w) => [strtolower($w->code) => $w->id])
+            ->all();
+
+        $this->defaultWarehouseId = $warehouses->firstWhere('is_default', true)?->id
+            ?? $warehouses->first()?->id;
+    }
+
+    private function recordError(
+        ImportRun $run,
+        int $rowNumber,
+        ?string $column,
+        string $message,
+        array $row,
+    ): void {
+        $error = new ImportError([
+            'row_number' => $rowNumber,
+            'column' => $column,
+            'message' => $message,
+            'row_data' => $row,
+        ]);
+
+        $error->import_run_id = $run->id;
+        $error->save();
+    }
+}
