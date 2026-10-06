@@ -18,10 +18,10 @@
     @endif
 
     <form wire:submit="save" class="space-y-6">
-        <flux:select wire:model.live="type" label="What are you importing?">
-            @foreach (App\Enums\ImportType::cases() as $case)
-                <flux:select.option value="{{ $case->value }}" @disabled($case !== App\Enums\ImportType::SalesHistory)>
-                    {{ $case->label() }}{{ $case !== App\Enums\ImportType::SalesHistory ? ' (not yet available)' : '' }}
+                <flux:select wire:model.live="type" label="What are you importing?">
+            @foreach ($typeOptions as $option)
+                <flux:select.option value="{{ $option['value'] }}">
+                    {{ $option['label'] }}
                 </flux:select.option>
             @endforeach
         </flux:select>

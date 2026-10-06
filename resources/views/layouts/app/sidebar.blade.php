@@ -16,6 +16,7 @@
                         {{ __('Dashboard') }}
                     </flux:sidebar.item>
                     <flux:navlist.item icon="tag" :href="route('categories.index')" wire:navigate>Categories</flux:navlist.item>
+                    <flux:navlist.item icon="arrow-up-tray" :href="route('imports.index')" wire:navigate>Imports</flux:navlist.item>
                 </flux:sidebar.group>
             </flux:sidebar.nav>
 

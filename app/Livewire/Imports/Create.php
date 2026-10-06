@@ -95,12 +95,20 @@ class Create extends Component
         $this->redirectRoute('imports.index', navigate: true);
     }
 
-    public function render(): View
+       public function render(): View
     {
         return view('livewire.imports.create', [
             'productCount' => Product::count(),
             'warehouseCount' => Warehouse::count(),
             'importType' => ImportType::from($this->type),
+            'typeOptions' => collect(ImportType::cases())
+                ->filter(fn (ImportType $type) => $type === ImportType::SalesHistory)
+                ->map(fn (ImportType $type) => [
+                    'value' => $type->value,
+                    'label' => $type->label(),
+                ])
+                ->values()
+                ->all(),
         ]);
     }
 }

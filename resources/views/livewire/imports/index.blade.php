@@ -32,10 +32,10 @@
                 @forelse ($runs as $run)
                     <tr wire:key="run-{{ $run->id }}" class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
                         <td class="px-4 py-3">
-                            {{-- <a href="{{ route('imports.show', $run) }}" wire:navigate
+                            <a href="{{ route('imports.show', $run) }}" wire:navigate
                                class="font-medium text-zinc-900 hover:underline dark:text-white">
                                 {{ $run->original_filename }}
-                            </a> --}}
+                            </a>
                         </td>
                         <td class="px-4 py-3 text-zinc-600 dark:text-zinc-400">{{ $run->type->label() }}</td>
                         <td class="px-4 py-3">
