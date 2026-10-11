@@ -81,7 +81,12 @@
                     >
                         <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
                             <td class="px-4 py-3">
-                                <p class="font-medium text-zinc-900 dark:text-white">{{ $rec->product->name }}</p>
+                                                              @can('forecasts.view')
+                                    <a href="{{ route('forecasts.product', $rec->product_id) }}" wire:navigate
+                                       class="font-medium text-zinc-900 hover:underline dark:text-white">{{ $rec->product->name }}</a>
+                                @else
+                                    <p class="font-medium text-zinc-900 dark:text-white">{{ $rec->product->name }}</p>
+                                @endcan
                                 <p class="font-mono text-xs text-zinc-500">{{ $rec->product->sku }}</p>
                             </td>
                             <td class="px-4 py-3">

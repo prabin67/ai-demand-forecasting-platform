@@ -15,6 +15,9 @@
                     <flux:sidebar.item icon="home" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>
                         {{ __('Dashboard') }}
                     </flux:sidebar.item>
+                    @can('forecasts.view')
+    <flux:navlist.item icon="chart-bar" :href="route('forecasts.index')" wire:navigate>Forecasts</flux:navlist.item>
+@endcan
                     <flux:navlist.item icon="tag" :href="route('categories.index')" wire:navigate>Categories</flux:navlist.item>
                     <flux:navlist.item icon="arrow-up-tray" :href="route('imports.index')" wire:navigate>Imports</flux:navlist.item>
                     @can('reorder.view')

@@ -7,6 +7,7 @@ use App\Models\ForecastRun;
 use App\Services\Forecasting\ForecastEngine;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use App\Services\Inventory\ReorderPlanner;
 use Throwable;
 
 class RunForecast implements ShouldQueue
@@ -21,11 +22,14 @@ class RunForecast implements ShouldQueue
     {
     }
 
-    public function handle(ForecastEngine $engine): void
+     public function handle(ForecastEngine $engine, ReorderPlanner $planner): void
     {
         $run = ForecastRun::withoutGlobalScopes()->findOrFail($this->forecastRunId);
 
         $engine->run($run);
+
+        // The engine leaves the run Completed. Recommendations follow from it.
+        $planner->generate($run);
     }
 
     public function failed(Throwable $e): void
