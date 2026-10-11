@@ -13,7 +13,7 @@
 
     @if (! $item)
         <flux:callout variant="warning" icon="exclamation-triangle" heading="No forecast for this product">
-            It may have too little sales history (at least 20 weeks are needed), or no forecast has been run yet.
+            It may have too little sales history (at least 28 weeks are needed), or no forecast has been run yet.
         </flux:callout>
     @else
         <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -116,7 +116,9 @@
                     </table>
                 </div>
                 <p class="mt-2 text-xs text-zinc-500">
-                    The method with the smallest average miss on the last {{ $run->holdout_periods }} weeks is chosen.
+                     These scores come from the {{ $run->holdout_periods }} weeks before the most recent
+                    {{ $run->holdout_periods }}. The method with the smallest average miss is chosen, then judged
+                    on the most recent weeks, which it never saw. The figures at the top of the page show that judgment.
                     A method is left out if the product has too little history for it.
                 </p>
             </div>

@@ -67,7 +67,8 @@ class ForecastEngine
 
         $holdout = $run->holdout_periods;
         $horizon = $run->horizon_periods;
-        $minHistory = $holdout + self::MIN_TRAIN_PERIODS;
+         // Selection window + test window + enough training before them.
+        $minHistory = 2 * $holdout + self::MIN_TRAIN_PERIODS;
 
         $productRows = [];
         $forecastRows = [];
@@ -167,7 +168,8 @@ class ForecastEngine
             'parameters' => [
                 'methods' => array_map(fn (ForecastMethod $m) => $m->name(), $this->methods()),
                 'interval' => 0.8,
-                'selection' => 'lowest holdout MAE',
+                'selection' => 'lowest MAE on the 8 weeks before the latest 8',
+                'evaluation' => 'latest 8 weeks, never used to choose the method',
             ],
             'metrics' => [
                 'overall_wape' => $actualTotal > 0 ? round($absError / $actualTotal, 4) : null,
@@ -177,54 +179,66 @@ class ForecastEngine
         ]);
     }
 
-    /**
-     * Backtest every method on the last $holdout periods and pick the best.
+        /**
+     * Choose a method on one window, then score the winner on a later window
+     * that played no part in the choice.
      *
      * @param  array<int, float>  $values
      * @return array<string, mixed>|null
      */
     private function select(array $values, int $holdout): ?array
     {
-        $train = array_slice($values, 0, -$holdout);
-        $actual = array_slice($values, -$holdout);
+        $n = count($values);
 
-        $best = null;
+        // Test window: the latest weeks. Trained on everything before them.
+        $testActual = array_slice($values, -$holdout);
+        $testTrain = array_slice($values, 0, $n - $holdout);
+
+        // Selection window: the weeks just before the test window.
+        $selectActual = array_slice($testTrain, -$holdout);
+        $selectTrain = array_slice($testTrain, 0, count($testTrain) - $holdout);
+
+        $winner = null;
+        $winnerMae = INF;
         $scores = [];
 
         foreach ($this->methods() as $method) {
-            if (count($train) < $method->minimumHistory()) {
+            if (count($selectTrain) < $method->minimumHistory()) {
                 continue;
             }
 
-            $predicted = $method->forecast($train, $holdout);
-
-            $mae = ForecastAccuracy::mae($actual, $predicted);
+            $predicted = $method->forecast($selectTrain, $holdout);
+            $mae = ForecastAccuracy::mae($selectActual, $predicted);
 
             $scores[$method->name()] = [
                 'mae' => round($mae, 3),
-                'wape' => ($w = ForecastAccuracy::wape($actual, $predicted)) === null ? null : round($w, 4),
-                'bias' => round(ForecastAccuracy::bias($actual, $predicted), 3),
+                'wape' => ($w = ForecastAccuracy::wape($selectActual, $predicted)) === null ? null : round($w, 4),
+                'bias' => round(ForecastAccuracy::bias($selectActual, $predicted), 3),
             ];
 
-            if ($best === null || $mae < $best['mae']) {
-                $best = [
-                    'method' => $method,
-                    'mae' => $mae,
-                    'wape' => ForecastAccuracy::wape($actual, $predicted),
-                    'bias' => ForecastAccuracy::bias($actual, $predicted),
-                    'rmse' => ForecastAccuracy::rmse($actual, $predicted),
-                    'abs_error' => ForecastAccuracy::absoluteError($actual, $predicted),
-                    'actual_total' => array_sum($actual),
-                ];
+            // Strictly lower, so on a tie the simpler method listed first keeps the win.
+            if ($mae < $winnerMae) {
+                $winner = $method;
+                $winnerMae = $mae;
             }
         }
 
-        if ($best === null) {
+        if ($winner === null) {
             return null;
         }
 
-        $best['scores'] = $scores;
+        // Honest accuracy: the winner against weeks it was not chosen on.
+        $predicted = $winner->forecast($testTrain, $holdout);
 
-        return $best;
+        return [
+            'method' => $winner,
+            'mae' => ForecastAccuracy::mae($testActual, $predicted),
+            'wape' => ForecastAccuracy::wape($testActual, $predicted),
+            'bias' => ForecastAccuracy::bias($testActual, $predicted),
+            'rmse' => ForecastAccuracy::rmse($testActual, $predicted),
+            'abs_error' => ForecastAccuracy::absoluteError($testActual, $predicted),
+            'actual_total' => array_sum($testActual),
+            'scores' => $scores,
+        ];
     }
 }

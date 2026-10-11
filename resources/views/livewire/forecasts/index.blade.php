@@ -66,8 +66,8 @@
                 <div>
                     <flux:heading size="lg">Accuracy by product, run #{{ $latest->id }}</flux:heading>
                     <flux:text size="sm">
-                        Least accurate first. Each method is scored on the last {{ $latest->holdout_periods }} weeks,
-                        which are also the weeks used to choose it, so these figures are slightly optimistic.
+                        Least accurate first. The method was chosen on earlier weeks, then scored on the latest
+                        {{ $latest->holdout_periods }} weeks, which played no part in choosing it.
                     </flux:text>
                 </div>
 

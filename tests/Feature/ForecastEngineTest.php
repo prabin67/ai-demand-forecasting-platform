@@ -138,3 +138,48 @@ test('the run records accuracy and which methods were chosen', function () {
         expect($metrics['overall_wape'])->toEqual(0)
         ->and($metrics['model_wins'])->toHaveKey('naive');
 });
+
+test('accuracy is measured on weeks that were not used to choose the method', function () {
+    $product = Product::factory()->create(['organization_id' => $this->org->id]);
+
+    // 32 steady weeks, then a jump in the latest 8 that no method could have seen coming.
+    for ($i = 1; $i <= 40; $i++) {
+        InventoryTransaction::factory()->create([
+            'organization_id' => $this->org->id,
+            'product_id' => $product->id,
+            'warehouse_id' => $this->warehouse->id,
+            'type' => Type::Sale,
+            'quantity_change' => $i <= 8 ? -50 : -10,
+            'occurred_at' => now()->startOfWeek()->subWeeks($i)->addDays(2),
+        ]);
+    }
+
+    $run = newForecastRun($this->org);
+    $this->engine->run($run);
+
+    $item = ForecastRunProduct::first();
+
+    // Trained before the jump, every method predicts about 10 against an actual 50.
+    expect((float) $item->wape)->toEqualWithDelta(0.8, 0.01)
+        ->and($run->fresh()->metrics['overall_wape'])->toEqualWithDelta(0.8, 0.01);
+
+    // The future forecast is refitted on the full history, so it has caught up.
+    expect((float) DemandForecast::orderBy('period_start')->first()->forecast_quantity)->toBe(50.0);
+});
+
+test('a product needs enough history for training, selection and testing', function () {
+    $short = Product::factory()->create(['organization_id' => $this->org->id]);
+    $enough = Product::factory()->create(['organization_id' => $this->org->id]);
+
+    seedWeeklySales($this->org, $this->warehouse, $short, 27, 10);
+    seedWeeklySales($this->org, $this->warehouse, $enough, 28, 10);
+
+    $run = newForecastRun($this->org);
+    $this->engine->run($run);
+
+    $run->refresh();
+
+    expect($run->products_forecasted)->toBe(1)
+        ->and($run->products_skipped)->toBe(1)
+        ->and(ForecastRunProduct::first()->product_id)->toBe($enough->id);
+});
