@@ -1,0 +1,198 @@
+<?php
+
+namespace App\Services\Inventory;
+
+use App\Enums\ForecastRunStatus;
+use App\Enums\RecommendationStatus;
+use App\Enums\StockRisk;
+use App\Models\DemandForecast;
+use App\Models\ForecastRun;
+use App\Models\ForecastRunProduct;
+use App\Models\ReorderRecommendation;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+class ReorderPlanner
+{
+    /**
+     * Compute a recommendation for every product in a completed forecast run.
+     * Recommendations a person has already approved or rejected are kept.
+     *
+     * @return array<string, int>  products per risk level
+     */
+    public function generate(ForecastRun $run): array
+    {
+        if ($run->status !== ForecastRunStatus::Completed) {
+            throw new InvalidArgumentException('Recommendations need a completed forecast run.');
+        }
+
+        return DB::transaction(function () use ($run): array {
+            $orgId = $run->organization_id;
+            $now = now();
+
+            $decided = ReorderRecommendation::withoutGlobalScopes()
+                ->where('forecast_run_id', $run->id)
+                ->whereIn('status', [RecommendationStatus::Approved->value, RecommendationStatus::Rejected->value])
+                ->pluck('product_id')
+                ->flip();
+
+            ReorderRecommendation::withoutGlobalScopes()
+                ->where('forecast_run_id', $run->id)
+                ->whereIn('status', [RecommendationStatus::Pending->value, RecommendationStatus::NotRequired->value])
+                ->delete();
+
+            $products = ForecastRunProduct::withoutGlobalScopes()
+                ->where('forecast_run_id', $run->id)
+                ->get();
+
+            $forecasts = DemandForecast::withoutGlobalScopes()
+                ->where('forecast_run_id', $run->id)
+                ->orderBy('period_start')
+                ->get(['product_id', 'forecast_quantity'])
+                ->groupBy('product_id')
+                ->map(fn ($rows) => $rows->map(fn ($r) => (float) $r->forecast_quantity)->all());
+
+            $stock = DB::table('inventory_balances')
+                ->where('organization_id', $orgId)
+                ->groupBy('product_id')
+                ->selectRaw('product_id, SUM(quantity_on_hand) as on_hand, SUM(quantity_reserved) as reserved, SUM(quantity_on_order) as on_order')
+                ->get()
+                ->keyBy('product_id');
+
+            // Preferred supplier first, then fastest, then cheapest.
+            $sourcing = DB::table('supplier_products as sp')
+                ->join('suppliers as s', 's.id', '=', 'sp.supplier_id')
+                ->where('sp.organization_id', $orgId)
+                ->where('sp.is_active', true)
+                ->where('s.is_active', true)
+                ->whereNull('s.deleted_at')
+                ->orderByDesc('sp.is_preferred')
+                ->orderBy('sp.lead_time_days')
+                ->orderBy('sp.unit_cost')
+                ->get([
+                    'sp.product_id', 'sp.supplier_id', 'sp.lead_time_days',
+                    'sp.lead_time_std_dev_days', 'sp.minimum_order_quantity', 'sp.order_multiple',
+                ])
+                ->unique('product_id')
+                ->keyBy('product_id');
+
+            $rules = DB::table('reorder_rules')
+                ->where('organization_id', $orgId)
+                ->get()
+                ->keyBy('product_id');
+
+            $counts = array_fill_keys(array_map(fn (StockRisk $r) => $r->value, StockRisk::cases()), 0);
+            $rows = [];
+
+            foreach ($products as $item) {
+                $productId = (int) $item->product_id;
+
+                if ($decided->has($productId)) {
+                    continue;
+                }
+
+                $weekly = $forecasts->get($productId, []);
+
+                if ($weekly === []) {
+                    continue;
+                }
+
+                $rule = $rules->get($productId);
+                $source = $sourcing->get($productId);
+                $level = $stock->get($productId);
+
+                $serviceLevel = min(0.999, max(0.5, (float) ($rule?->service_level ?? config('inventory.default_service_level'))));
+                $coverWeeks = (int) ($rule?->cover_weeks ?? config('inventory.default_cover_weeks'));
+
+                $assumed = $source === null;
+                $leadDays = $assumed ? (float) config('inventory.default_lead_time_days') : (float) $source->lead_time_days;
+                $leadStdDays = $source?->lead_time_std_dev_days !== null
+                    ? (float) $source->lead_time_std_dev_days
+                    : $leadDays * (float) config('inventory.default_lead_time_variation');
+
+                $minimum = (int) ($source?->minimum_order_quantity ?? 1);
+                $multiple = $source?->order_multiple !== null ? (int) $source->order_multiple : null;
+
+                $onHand = (float) ($level?->on_hand ?? 0);
+                $reserved = (float) ($level?->reserved ?? 0);
+                $onOrder = (float) ($level?->on_order ?? 0);
+                $position = $onHand - $reserved + $onOrder;
+
+                $leadWeeks = $leadDays / 7;
+                $horizonMean = array_sum($weekly) / count($weekly);
+
+                $leadTimeDemand = InventoryMath::demandOver($weekly, $leadWeeks);
+                $weeklyMean = $leadWeeks > 0 ? $leadTimeDemand / $leadWeeks : $horizonMean;
+                $weeklyStd = (float) $item->demand_std;
+
+                $sigma = InventoryMath::leadTimeStd($leadWeeks, $leadStdDays / 7, $weeklyMean, $weeklyStd);
+
+                $safetyStock = Normal::quantile($serviceLevel) * $sigma;
+                $reorderPoint = $leadTimeDemand + $safetyStock;
+                $orderUpTo = $reorderPoint + $horizonMean * $coverWeeks;
+
+                $risk = InventoryMath::stockoutRisk($position, $leadTimeDemand, $sigma);
+                $riskLevel = $this->classify($position, $reorderPoint, $risk);
+
+                $quantity = $position <= $reorderPoint
+                    ? InventoryMath::orderQuantity($orderUpTo - $position, $minimum, $multiple)
+                    : 0;
+
+                $cover = $weeklyMean > 0 ? min(9999.0, max(0.0, $position) / ($weeklyMean / 7)) : null;
+
+                $counts[$riskLevel->value]++;
+
+                $rows[] = [
+                    'organization_id' => $orgId,
+                    'forecast_run_id' => $run->id,
+                    'product_id' => $productId,
+                    'supplier_id' => $source?->supplier_id,
+                    'status' => ($quantity > 0 ? RecommendationStatus::Pending : RecommendationStatus::NotRequired)->value,
+                    'risk_level' => $riskLevel->value,
+                    'lead_time_assumed' => $assumed,
+                    'on_hand' => round($onHand, 3),
+                    'reserved' => round($reserved, 3),
+                    'on_order' => round($onOrder, 3),
+                    'inventory_position' => round($position, 3),
+                    'weekly_demand' => round($weeklyMean, 3),
+                    'demand_std' => round($weeklyStd, 3),
+                    'lead_time_days' => round($leadDays, 1),
+                    'lead_time_std_days' => round($leadStdDays, 1),
+                    'service_level' => round($serviceLevel, 4),
+                    'lead_time_demand' => round($leadTimeDemand, 3),
+                    'safety_stock' => round($safetyStock, 3),
+                    'reorder_point' => round($reorderPoint, 3),
+                    'order_up_to_level' => round($orderUpTo, 3),
+                    'stockout_risk' => round($risk, 4),
+                    'days_of_cover' => $cover === null ? null : round($cover, 1),
+                    'recommended_quantity' => $quantity,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+
+            foreach (array_chunk($rows, 500) as $chunk) {
+                DB::table('reorder_recommendations')->insert($chunk);
+            }
+
+            return $counts;
+        });
+    }
+
+    private function classify(float $position, float $reorderPoint, float $risk): StockRisk
+    {
+        if ($risk >= (float) config('inventory.critical_risk')) {
+            return StockRisk::Critical;
+        }
+
+        if ($position <= $reorderPoint) {
+            return StockRisk::Reorder;
+        }
+
+        if ($position <= $reorderPoint * (float) config('inventory.watch_threshold')) {
+            return StockRisk::Watch;
+        }
+
+        return StockRisk::Healthy;
+    }
+}
