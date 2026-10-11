@@ -17,6 +17,9 @@
                     </flux:sidebar.item>
                     <flux:navlist.item icon="tag" :href="route('categories.index')" wire:navigate>Categories</flux:navlist.item>
                     <flux:navlist.item icon="arrow-up-tray" :href="route('imports.index')" wire:navigate>Imports</flux:navlist.item>
+                    @can('reorder.view')
+    <flux:navlist.item icon="shopping-cart" :href="route('recommendations.index')" wire:navigate>Reorder</flux:navlist.item>
+@endcan
                 </flux:sidebar.group>
             </flux:sidebar.nav>
 

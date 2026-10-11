@@ -17,6 +17,8 @@ Route::get('categories/{category}/edit', App\Livewire\Categories\Form::class)->n
 Route::get('imports', App\Livewire\Imports\Index::class)->name('imports.index');
 Route::get('imports/create', App\Livewire\Imports\Create::class)->name('imports.create');
 Route::get('imports/{importRun}', App\Livewire\Imports\Show::class)->name('imports.show');
+
+Route::get('recommendations', App\Livewire\Recommendations\Index::class)->name('recommendations.index');
 });
 
 require __DIR__ . '/settings.php';

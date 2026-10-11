@@ -1,0 +1,144 @@
+<?php
+
+namespace App\Livewire\Recommendations;
+
+use App\Enums\ForecastRunStatus;
+use App\Enums\RecommendationStatus;
+use App\Enums\StockRisk;
+use App\Models\ForecastRun;
+use App\Models\ReorderRecommendation;
+use Illuminate\Contracts\View\View;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+#[Layout('layouts.app')]
+class Index extends Component
+{
+    use WithPagination, AuthorizesRequests;
+
+    #[Url(as: 'q', except: '')]
+    public string $search = '';
+
+    #[Url(except: '')]
+    public string $risk = '';
+
+    #[Url(except: 'all')]
+    public string $status = 'all';
+
+    public ?string $notice = null;
+
+    public function mount(): void
+    {
+        $this->authorize('reorder.view');
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedStatus(): void
+    {
+        $this->resetPage();
+    }
+
+    /**
+     * Clicking the active summary card again clears the filter.
+     */
+    public function setRisk(string $risk): void
+    {
+        $this->risk = ($this->risk === $risk || StockRisk::tryFrom($risk) === null) ? '' : $risk;
+        $this->resetPage();
+    }
+
+    public function clearFilters(): void
+    {
+        $this->reset(['search', 'risk', 'status']);
+        $this->resetPage();
+    }
+
+    public function approve(int $id): void
+    {
+        $this->decide($id, RecommendationStatus::Approved);
+    }
+
+    public function reject(int $id): void
+    {
+        $this->decide($id, RecommendationStatus::Rejected);
+    }
+
+    private function decide(int $id, RecommendationStatus $decision): void
+    {
+        $this->authorize('reorder.approve');
+
+        $this->notice = null;
+
+        // Scoped lookup: another organization's id throws and returns 404.
+        $recommendation = ReorderRecommendation::findOrFail($id);
+
+        // Only a pending row can be decided, checked atomically in the UPDATE.
+        $changed = ReorderRecommendation::query()
+            ->whereKey($recommendation->id)
+            ->where('status', RecommendationStatus::Pending->value)
+            ->update([
+                'status' => $decision->value,
+                'decided_by' => auth()->id(),
+                'decided_at' => now(),
+            ]);
+
+        $this->notice = $changed === 1
+            ? 'Recommendation '.$decision->value.'.'
+            : 'That recommendation has already been decided or needs no order.';
+    }
+
+    public function render(): View
+    {
+        $run = ForecastRun::query()
+            ->where('status', ForecastRunStatus::Completed->value)
+            ->latest('id')
+            ->first();
+
+        if ($run === null) {
+            return view('livewire.recommendations.index', [
+                'run' => null,
+                'recommendations' => null,
+                'counts' => [],
+            ]);
+        }
+
+        $base = ReorderRecommendation::query()->where('forecast_run_id', $run->id);
+
+        $counts = (clone $base)
+            ->selectRaw('risk_level, count(*) as n')
+            ->groupBy('risk_level')
+            ->pluck('n', 'risk_level')
+            ->all();
+
+        $recommendations = $base
+            ->with(['product', 'supplier'])
+            ->when($this->search !== '', function ($query) {
+                $term = '%'.$this->search.'%';
+
+                $query->whereHas('product', function ($product) use ($term) {
+                    $product->where(function ($w) use ($term) {
+                        $w->where('name', 'ilike', $term)->orWhere('sku', 'ilike', $term);
+                    });
+                });
+            })
+            ->when($this->risk !== '', fn ($q) => $q->where('risk_level', $this->risk))
+            ->when($this->status !== 'all', fn ($q) => $q->where('status', $this->status))
+            ->orderByRaw("case risk_level when 'critical' then 1 when 'reorder' then 2 when 'watch' then 3 else 4 end")
+            ->orderByDesc('stockout_risk')
+            ->orderBy('days_of_cover')
+            ->paginate(20);
+
+        return view('livewire.recommendations.index', [
+            'run' => $run,
+            'recommendations' => $recommendations,
+            'counts' => $counts,
+        ]);
+    }
+}
