@@ -118,28 +118,28 @@ class ReorderPlanner
                 $onOrder = (float) ($level?->on_order ?? 0);
                 $position = $onHand - $reserved + $onOrder;
 
-                $leadWeeks = $leadDays / 7;
-                $horizonMean = array_sum($weekly) / count($weekly);
+                                $calc = ReorderCalculator::calculate(
+                    weekly: $weekly,
+                    weeklyStd: (float) $item->demand_std,
+                    position: $position,
+                    leadDays: $leadDays,
+                    leadStdDays: $leadStdDays,
+                    serviceLevel: $serviceLevel,
+                    coverWeeks: $coverWeeks,
+                    minimum: $minimum,
+                    multiple: $multiple,
+                );
 
-                $leadTimeDemand = InventoryMath::demandOver($weekly, $leadWeeks);
-                $weeklyMean = $leadWeeks > 0 ? $leadTimeDemand / $leadWeeks : $horizonMean;
                 $weeklyStd = (float) $item->demand_std;
-
-                $sigma = InventoryMath::leadTimeStd($leadWeeks, $leadStdDays / 7, $weeklyMean, $weeklyStd);
-
-                $safetyStock = Normal::quantile($serviceLevel) * $sigma;
-                $reorderPoint = $leadTimeDemand + $safetyStock;
-                $orderUpTo = $reorderPoint + $horizonMean * $coverWeeks;
-
-                $risk = InventoryMath::stockoutRisk($position, $leadTimeDemand, $sigma);
-                $riskLevel = $this->classify($position, $reorderPoint, $risk);
-
-                $quantity = $position <= $reorderPoint
-                    ? InventoryMath::orderQuantity($orderUpTo - $position, $minimum, $multiple)
-                    : 0;
-
-                $cover = $weeklyMean > 0 ? min(9999.0, max(0.0, $position) / ($weeklyMean / 7)) : null;
-
+                $leadTimeDemand = $calc['lead_time_demand'];
+                $weeklyMean = $calc['weekly_demand'];
+                $safetyStock = $calc['safety_stock'];
+                $reorderPoint = $calc['reorder_point'];
+                $orderUpTo = $calc['order_up_to_level'];
+                $risk = $calc['stockout_risk'];
+                $riskLevel = $calc['risk_level'];
+                $quantity = $calc['recommended_quantity'];
+                $cover = $calc['days_of_cover'];
                 $counts[$riskLevel->value]++;
 
                 $rows[] = [

@@ -19,6 +19,7 @@ Route::get('imports/create', App\Livewire\Imports\Create::class)->name('imports.
 Route::get('imports/{importRun}', App\Livewire\Imports\Show::class)->name('imports.show');
 
 Route::get('recommendations', App\Livewire\Recommendations\Index::class)->name('recommendations.index');
+Route::get('recommendations/{recommendation}/what-if', App\Livewire\Recommendations\WhatIf::class)->name('recommendations.what-if');
 
 Route::get('forecasts', App\Livewire\Forecasts\Index::class)->name('forecasts.index');
 Route::get('forecasts/products/{product}', App\Livewire\Forecasts\ProductForecast::class)->name('forecasts.product');

@@ -118,6 +118,9 @@
                                     <flux:button size="sm" variant="ghost" x-on:click="open = ! open">
                                         <span x-text="open ? 'Hide working' : 'Show working'"></span>
                                     </flux:button>
+                                    <flux:button size="sm" variant="ghost" :href="route('recommendations.what-if', $rec->id)" wire:navigate>
+                                        What if
+                                    </flux:button>
 
                                     @can('reorder.approve')
                                         @if ($rec->status === App\Enums\RecommendationStatus::Pending)
