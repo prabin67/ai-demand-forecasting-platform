@@ -38,6 +38,7 @@ class ReorderRecommendation extends Model
             'days_of_cover' => 'float',
             'recommended_quantity' => 'float',
             'decided_at' => 'datetime',
+            'explained_at' => 'datetime',
         ];
     }
 

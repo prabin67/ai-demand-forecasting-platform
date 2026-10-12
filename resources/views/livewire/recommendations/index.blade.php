@@ -121,6 +121,15 @@
                                     <flux:button size="sm" variant="ghost" :href="route('recommendations.what-if', $rec->id)" wire:navigate>
                                         What if
                                     </flux:button>
+                                    <flux:button
+                                        size="sm"
+                                        variant="ghost"
+                                        wire:click="explain({{ $rec->id }})"
+                                        wire:loading.attr="disabled"
+                                        wire:target="explain({{ $rec->id }})"
+                                    >
+                                        {{ $rec->explanation ? 'Re-explain' : 'Explain' }}
+                                    </flux:button>
 
                                     @can('reorder.approve')
                                         @if ($rec->status === App\Enums\RecommendationStatus::Pending)
@@ -143,6 +152,16 @@
 
                         <tr x-show="open" x-cloak class="bg-zinc-50 dark:bg-zinc-800/40">
                             <td colspan="9" class="px-4 py-4">
+                                 @if ($rec->explanation)
+                                    <div class="mb-4 rounded-md border border-zinc-200 bg-white p-3 text-sm dark:border-zinc-700 dark:bg-zinc-900">
+                                        <p>{{ $rec->explanation }}</p>
+                                        <p class="mt-2 text-xs text-zinc-500">
+                                            {{ $rec->explanation_source === 'ai'
+                                                ? 'Written by an AI model from the figures below. The figures are calculated by the application, not by the model.'
+                                                : 'Generated from a template using the figures below.' }}
+                                        </p>
+                                    </div>
+                                @endif
                                 <div class="grid gap-6 text-sm sm:grid-cols-3">
                                     <div class="space-y-1">
                                         <p class="font-medium">Stock position</p>

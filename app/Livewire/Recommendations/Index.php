@@ -13,6 +13,8 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
+use App\Services\Explanations\ExplanationService;
+use Illuminate\Support\Facades\RateLimiter;
 
 #[Layout('layouts.app')]
 class Index extends Component
@@ -70,6 +72,28 @@ class Index extends Component
         $this->decide($id, RecommendationStatus::Rejected);
     }
 
+        public function explain(int $id, ExplanationService $explanations): void
+    {
+        $this->authorize('reorder.view');
+
+        $this->notice = null;
+
+        // Each call may reach an external service, so it is rate limited.
+        $limit = 'explain:'.auth()->id();
+
+        if (RateLimiter::tooManyAttempts($limit, 10)) {
+            $this->notice = 'Too many explanation requests. Try again in a minute.';
+
+            return;
+        }
+
+        RateLimiter::hit($limit, 60);
+
+        // Scoped lookup: another organization's id throws and returns 404.
+        $explanations->explain(ReorderRecommendation::findOrFail($id));
+
+        $this->notice = 'Explanation ready. Open "Show working" to read it.';
+    }
     private function decide(int $id, RecommendationStatus $decision): void
     {
         $this->authorize('reorder.approve');
