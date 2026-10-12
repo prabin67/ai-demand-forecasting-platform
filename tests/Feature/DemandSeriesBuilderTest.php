@@ -81,3 +81,12 @@ test('another organizations demand never appears', function () {
 test('a product with no demand has no series', function () {
     expect($this->builder->build($this->org->id, $this->asOf))->toBe([]);
 });
+
+test('a series stops where the data stops instead of being padded with zeros to today', function () {
+    demandTxn($this->org, $this->product, $this->warehouse, Type::Sale, -10, '2026-09-01');
+    demandTxn($this->org, $this->product, $this->warehouse, Type::Sale, -20, '2026-09-15');
+
+    $series = $this->builder->build($this->org->id, CarbonImmutable::parse('2026-12-01'));
+
+    expect(array_key_last($series[$this->product->id]))->toBe('2026-09-14');
+});

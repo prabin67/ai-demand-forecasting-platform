@@ -24,18 +24,33 @@ class DemandSeriesBuilder
         ?CarbonImmutable $asOf = null,
         ?array $productIds = null,
     ): array {
-        $asOf ??= CarbonImmutable::now();
+                $asOf ??= CarbonImmutable::now();
 
         // Monday of the current week. The current week is incomplete,
         // and forecasting on it would teach the model a false dip.
-        $endExclusive = $asOf->startOfWeek();
+        $calendarEnd = $asOf->startOfWeek();
 
         $demandTypes = collect(InventoryTransactionType::cases())
             ->filter(fn (InventoryTransactionType $type) => $type->isDemand())
             ->map(fn (InventoryTransactionType $type) => $type->value)
             ->all();
 
-        $rows = DB::table('inventory_transactions')
+        // Series stop where the organization's data stops. Padding them with
+        // zeros up to today would make stale data look like demand collapsing.
+        $lastDemand = DB::table('inventory_transactions')
+            ->where('organization_id', $organizationId)
+            ->whereIn('type', $demandTypes)
+            ->where('occurred_at', '<', $calendarEnd)
+            ->max('occurred_at');
+
+        if ($lastDemand === null) {
+            return [];
+        }
+
+        $dataEnd = CarbonImmutable::parse($lastDemand)->startOfWeek()->addWeek();
+        $endExclusive = $dataEnd->lt($calendarEnd) ? $dataEnd : $calendarEnd;
+
+     $rows = DB::table('inventory_transactions')
             ->selectRaw("product_id, date_trunc('week', occurred_at)::date as week_start, -SUM(quantity_change) as demand")
             ->where('organization_id', $organizationId)
             ->whereIn('type', $demandTypes)
