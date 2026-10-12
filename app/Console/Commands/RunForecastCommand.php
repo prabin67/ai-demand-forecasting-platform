@@ -56,7 +56,7 @@ class RunForecastCommand extends Command
                 $run->metrics['overall_wape'] === null ? 'n/a' : round($run->metrics['overall_wape'] * 100, 1).'%',
             ]],
         );
-
+        $this->line('Python service: '.($run->parameters['python_service'] ?? 'disabled'));
         $this->line('Methods chosen:');
 
         foreach ($run->metrics['model_wins'] as $model => $count) {

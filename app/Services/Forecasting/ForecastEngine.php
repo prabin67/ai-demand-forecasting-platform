@@ -11,6 +11,9 @@ use App\Services\Forecasting\Methods\NaiveMethod;
 use App\Services\Forecasting\Methods\SeasonalNaiveMethod;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use App\Services\Forecasting\Methods\MethodUnavailable;
+use App\Services\Forecasting\Methods\RemoteMethod;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class ForecastEngine
@@ -21,23 +24,56 @@ class ForecastEngine
     /** z-score for an 80% prediction interval. */
     private const Z_80 = 1.2816;
 
-    public function __construct(private readonly DemandSeriesBuilder $builder)
-    {
+        /** @var array<ForecastMethod>|null */
+    private ?array $resolved = null;
+
+    private string $pythonStatus = 'disabled';
+
+    public function __construct(
+        private readonly DemandSeriesBuilder $builder,
+        private readonly PythonForecastClient $python,
+    ) {
     }
 
     /**
      * Simplest first: on a tie, the simpler method wins.
+     * Python methods come last, so they must beat the PHP ones outright.
      *
      * @return array<ForecastMethod>
      */
     public function methods(): array
     {
-        return [
+        if ($this->resolved !== null) {
+            return $this->resolved;
+        }
+
+        $methods = [
             new NaiveMethod(),
             new MovingAverageMethod(4),
             new ExponentialSmoothingMethod(),
             new SeasonalNaiveMethod(52),
         ];
+
+        $this->pythonStatus = 'disabled';
+
+        if ($this->python->enabled()) {
+            $offered = $this->python->health();
+
+            if ($offered === null) {
+                $this->pythonStatus = 'unreachable';
+                Log::warning('Forecasting service is enabled but unreachable; using PHP methods only.');
+            } else {
+                $this->pythonStatus = 'available';
+
+                foreach (RemoteMethod::catalogue() as $name => $minimum) {
+                    if (in_array($name, $offered, true)) {
+                        $methods[] = new RemoteMethod($name, $minimum, $this->python);
+                    }
+                }
+            }
+        }
+
+        return $this->resolved = $methods;
     }
 
     public function run(ForecastRun $run, ?CarbonImmutable $asOf = null): void
@@ -61,8 +97,12 @@ class ForecastEngine
         }
     }
 
+    
     private function process(ForecastRun $run, ?CarbonImmutable $asOf): void
     {
+                // Decide the method list once per run, so one run never mixes two lists.
+        $this->resolved = null;
+        $this->methods();
         $series = $this->builder->build($run->organization_id, $asOf);
 
         $holdout = $run->holdout_periods;
@@ -100,7 +140,13 @@ class ForecastEngine
             /** @var ForecastMethod $method */
             $method = $selection['method'];
 
-            $forecast = $method->forecast($values, $horizon);
+                       try {
+                $forecast = $method->forecast($values, $horizon);
+            } catch (MethodUnavailable) {
+                $skipped++;
+
+                continue;
+            }
 
             $firstWeek = CarbonImmutable::parse(array_key_first($weeks));
             $lastWeek = CarbonImmutable::parse(array_key_last($weeks));
@@ -168,6 +214,7 @@ class ForecastEngine
             'parameters' => [
                 'methods' => array_map(fn (ForecastMethod $m) => $m->name(), $this->methods()),
                 'interval' => 0.8,
+                'python_service' => $this->pythonStatus,
                 'selection' => 'lowest MAE on the 8 weeks before the latest 8',
                 'evaluation' => 'latest 8 weeks, never used to choose the method',
             ],
@@ -207,7 +254,12 @@ class ForecastEngine
                 continue;
             }
 
-            $predicted = $method->forecast($selectTrain, $holdout);
+                        try {
+                $predicted = $method->forecast($selectTrain, $holdout);
+            } catch (MethodUnavailable) {
+                continue;
+            }
+
             $mae = ForecastAccuracy::mae($selectActual, $predicted);
 
             $scores[$method->name()] = [
@@ -228,7 +280,11 @@ class ForecastEngine
         }
 
         // Honest accuracy: the winner against weeks it was not chosen on.
-        $predicted = $winner->forecast($testTrain, $holdout);
+               try {
+            $predicted = $winner->forecast($testTrain, $holdout);
+        } catch (MethodUnavailable) {
+            return null;
+        }
 
         return [
             'method' => $winner,
