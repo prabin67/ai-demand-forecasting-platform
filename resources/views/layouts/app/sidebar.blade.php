@@ -34,6 +34,9 @@
 @can('warehouses.manage')
     <flux:navlist.item icon="building-office" :href="route('warehouses.index')" wire:navigate>Warehouses</flux:navlist.item>
 @endcan
+@can('audit.view')
+    <flux:navlist.item icon="clipboard-document-list" :href="route('audit.index')" wire:navigate>Audit log</flux:navlist.item>
+@endcan
                 </flux:sidebar.group>
             </flux:sidebar.nav>
 

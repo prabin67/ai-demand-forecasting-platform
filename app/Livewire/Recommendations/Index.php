@@ -17,6 +17,7 @@ use App\Services\Explanations\ExplanationService;
 use Illuminate\Support\Facades\RateLimiter;
 use App\Services\Purchasing\PurchaseOrderService;
 use Illuminate\Support\Facades\DB;
+use App\Services\Audit\AuditLogger;
 
 #[Layout('layouts.app')]
 class Index extends Component
@@ -118,6 +119,20 @@ class Index extends Component
                     'decided_by' => auth()->id(),
                     'decided_at' => now(),
                 ]);
+
+                            if ($changed === 1) {
+                AuditLogger::record(
+                    'recommendation.'.$decision->value,
+                    ucfirst($decision->value).' a reorder of '.number_format($recommendation->recommended_quantity, 0)
+                        .' units of '.($recommendation->product?->sku ?? 'a product'),
+                    $recommendation,
+                    [
+                        'product_id' => $recommendation->product_id,
+                        'recommended_quantity' => $recommendation->recommended_quantity,
+                        'risk_level' => $recommendation->risk_level->value,
+                    ],
+                );
+            }
 
             if ($changed === 1 && $decision === RecommendationStatus::Approved) {
                 $order = app(PurchaseOrderService::class)->createFromRecommendation($recommendation, auth()->id());

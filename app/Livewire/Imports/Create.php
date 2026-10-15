@@ -15,6 +15,7 @@ use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use App\Services\Audit\AuditLogger;
 
 #[Layout('layouts.app')]
 class Create extends Component
@@ -87,6 +88,12 @@ class Create extends Component
 
         $run->user_id = auth()->id();
         $run->save();
+        AuditLogger::record(
+            'import.started',
+            "Started import of {$run->original_filename}",
+            $run,
+            ['type' => $this->type, 'file_size' => $run->file_size],
+        );
 
         ProcessImportRun::dispatch($run->id);
 

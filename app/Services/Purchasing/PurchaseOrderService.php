@@ -12,6 +12,7 @@ use App\Models\SupplierProduct;
 use App\Models\Warehouse;
 use App\Services\Inventory\InventoryLedger;
 use Illuminate\Support\Facades\DB;
+use App\Services\Audit\AuditLogger;
 
 class PurchaseOrderService
 {
@@ -68,7 +69,12 @@ class PurchaseOrderService
                 'quantity' => $rec->recommended_quantity,
                 'unit_cost' => $unitCost,
             ]);
-
+            AuditLogger::record(
+                'purchase_order.created',
+                "Created draft purchase order {$po->po_number} for {$rec->recommended_quantity} units",
+                $po,
+                ['supplier_id' => $po->supplier_id, 'recommendation_id' => $rec->id, 'quantity' => $rec->recommended_quantity],
+            );
             return $po;
         });
     }
@@ -94,6 +100,7 @@ class PurchaseOrderService
             ]);
 
             $this->recalculate($po);
+            AuditLogger::record('purchase_order.sent', "Marked {$po->po_number} as sent", $po, ['supplier_id' => $po->supplier_id]);
         });
     }
 
@@ -124,6 +131,7 @@ class PurchaseOrderService
                     ],
                 );
             }
+         AuditLogger::record('purchase_order.received', "Received {$po->po_number}", $po, ['supplier_id' => $po->supplier_id]);
         });
     }
 
@@ -145,6 +153,7 @@ class PurchaseOrderService
             if ($wasSent) {
                 $this->recalculate($po);
             }
+             AuditLogger::record('purchase_order.cancelled', "Cancelled {$po->po_number}", $po, ['was_sent' => $wasSent]);
         });
     }
 

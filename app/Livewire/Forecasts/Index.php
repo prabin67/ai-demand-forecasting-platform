@@ -12,6 +12,7 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
+use App\Services\Audit\AuditLogger;
 
 #[Layout('layouts.app')]
 class Index extends Component
@@ -51,6 +52,7 @@ class Index extends Component
         ]);
         $run->user_id = auth()->id();
         $run->save();
+        AuditLogger::record('forecast.requested', "Started forecast run #{$run->id}", $run);
 
         RunForecast::dispatch($run->id);
 

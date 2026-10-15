@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
+use App\Services\Audit\AuditLogger;
 
 #[Layout('layouts.app')]
 class Products extends Component
@@ -162,7 +163,26 @@ class Products extends Component
                 'is_active' => $data['isActive'],
             ]);
 
+                        $isNew = ! $link->exists;
+
+            // Old and new value of every field that changed.
+            $changes = collect($link->getDirty())
+                ->except(['organization_id', 'supplier_id'])
+                ->map(fn ($new, $key) => [$isNew ? null : $link->getOriginal($key), $new])
+                ->all();
+
             $link->save();
+
+            if ($changes !== []) {
+                $product = Product::withoutGlobalScopes()->find($link->product_id);
+
+                AuditLogger::record(
+                    'supplier_product.saved',
+                    ($isNew ? 'Linked ' : 'Changed terms for ').($product?->sku ?? 'a product').' with '.$supplier->name,
+                    $link,
+                    ['supplier_id' => $supplier->id, 'product_id' => $link->product_id, 'changes' => $changes],
+                );
+            }
 
             // The planner picks the preferred supplier first, so only one may hold the flag.
             if ($link->is_preferred) {
@@ -183,7 +203,19 @@ class Products extends Component
     {
         $this->authorize('suppliers.manage');
 
-        $this->supplier()->supplierProducts()->findOrFail($id)->delete();
+        $supplier = $this->supplier();
+        $link = $supplier->supplierProducts()->findOrFail($id);
+
+        DB::transaction(function () use ($link, $supplier) {
+            $link->delete();
+
+            AuditLogger::record(
+                'supplier_product.removed',
+                'Removed a product from '.$supplier->name,
+                $link,
+                ['supplier_id' => $supplier->id, 'product_id' => $link->product_id],
+            );
+        });
 
         $this->clearForm();
 

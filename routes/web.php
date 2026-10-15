@@ -35,6 +35,9 @@ Route::get('suppliers/{supplier}/products', App\Livewire\Suppliers\Products::cla
 Route::get('warehouses', App\Livewire\Warehouses\Index::class)->name('warehouses.index');
 Route::get('warehouses/create', App\Livewire\Warehouses\Form::class)->name('warehouses.create');
 Route::get('warehouses/{warehouse}/edit', App\Livewire\Warehouses\Form::class)->name('warehouses.edit');
+
+Route::get('audit', App\Livewire\Audit\Index::class)->name('audit.index');
+
 });
 
 require __DIR__ . '/settings.php';

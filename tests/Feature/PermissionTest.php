@@ -173,3 +173,24 @@ test('deleting an organization removes its roles but not the permissions', funct
     expect(Role::count())->toBe(0)
         ->and(Permission::count())->toBe(count(PermissionEnum::cases()));
 });
+
+test('deleting an organization keeps its users but detaches them from the organization and role', function () {
+    $organization = Organization::factory()->create();
+
+    (new ProvisionsOrganization())->provision($organization);
+
+    $owner = $organization->roles()->where('slug', 'owner')->first();
+
+    $user = User::factory()->create([
+        'organization_id' => $organization->id,
+        'role_id' => $owner->id,
+    ]);
+
+    $organization->delete();
+
+    $user->refresh();
+
+    expect(Role::count())->toBe(0)
+        ->and($user->organization_id)->toBeNull()
+        ->and($user->role_id)->toBeNull();
+});
