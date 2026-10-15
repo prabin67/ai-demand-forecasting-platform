@@ -102,7 +102,15 @@
                                 {{ $rec->recommended_quantity > 0 ? number_format($rec->recommended_quantity, 0) : '—' }}
                             </td>
                             <td class="px-4 py-3">
-                                {{ $rec->supplier?->name ?? 'No supplier' }}
+                                                                @if ($rec->supplier_id)
+                                    @can('suppliers.view')
+                                        <a href="{{ route('suppliers.products', $rec->supplier_id) }}" wire:navigate class="hover:underline">{{ $rec->supplier?->name }}</a>
+                                    @else
+                                        {{ $rec->supplier?->name }}
+                                    @endcan
+                                @else
+                                    No supplier
+                                @endif
                                 <p class="text-xs text-zinc-500">
                                     {{ rtrim(rtrim(number_format($rec->lead_time_days, 1), '0'), '.') }} days
                                     @if ($rec->lead_time_assumed)

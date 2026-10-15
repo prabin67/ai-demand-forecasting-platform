@@ -28,6 +28,12 @@
 @can('purchasing.view')
     <flux:navlist.item icon="truck" :href="route('purchase-orders.index')" wire:navigate>Purchase orders</flux:navlist.item>
 @endcan
+@can('suppliers.view')
+    <flux:navlist.item icon="building-storefront" :href="route('suppliers.index')" wire:navigate>Suppliers</flux:navlist.item>
+@endcan
+@can('warehouses.manage')
+    <flux:navlist.item icon="building-office" :href="route('warehouses.index')" wire:navigate>Warehouses</flux:navlist.item>
+@endcan
                 </flux:sidebar.group>
             </flux:sidebar.nav>
 

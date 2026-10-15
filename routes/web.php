@@ -26,6 +26,15 @@ Route::get('forecasts/products/{product}', App\Livewire\Forecasts\ProductForecas
 
 Route::get('purchase-orders', App\Livewire\Purchasing\Index::class)->name('purchase-orders.index');
 Route::get('purchase-orders/{purchaseOrder}', App\Livewire\Purchasing\Show::class)->name('purchase-orders.show');
+
+Route::get('suppliers', App\Livewire\Suppliers\Index::class)->name('suppliers.index');
+Route::get('suppliers/create', App\Livewire\Suppliers\Form::class)->name('suppliers.create');
+Route::get('suppliers/{supplier}/edit', App\Livewire\Suppliers\Form::class)->name('suppliers.edit');
+Route::get('suppliers/{supplier}/products', App\Livewire\Suppliers\Products::class)->name('suppliers.products');
+
+Route::get('warehouses', App\Livewire\Warehouses\Index::class)->name('warehouses.index');
+Route::get('warehouses/create', App\Livewire\Warehouses\Form::class)->name('warehouses.create');
+Route::get('warehouses/{warehouse}/edit', App\Livewire\Warehouses\Form::class)->name('warehouses.edit');
 });
 
 require __DIR__ . '/settings.php';
