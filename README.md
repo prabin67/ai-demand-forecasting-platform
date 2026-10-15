@@ -29,3 +29,37 @@ Project initialization and development environment setup.
 | Cache / Queue | Redis |
 | Frontend | Laravel-based web application |
 | Version Control | Git / GitHub |
+
+# Setup
+
+## Requirements
+PHP 8.3 (with pdo_pgsql, pgsql, bcmath), Composer 2, Node 22, PostgreSQL 14,
+Python 3.13 (only for the forecasting service).
+
+## First run
+1. `composer install` and `npm install`
+2. `copy .env.example .env`, then `php artisan key:generate`
+3. Create two PostgreSQL databases: `ai_demand_forecasting` and `ai_demand_forecasting_test`.
+   Set `DB_*` in `.env`. The test database is configured in `phpunit.xml`.
+4. `php artisan demo:reset` builds the schema and a complete demo, and prints a login.
+
+## Running
+Three terminals:
+- `php artisan serve`
+- `php artisan queue:work`  (imports and forecasts run here)
+- `uvicorn app.main:app --host 127.0.0.1 --port 8001`, from `forecasting-service`
+  with its venv active. Optional. Set `FORECAST_PYTHON_ENABLED=true` to use it.
+
+## Tests
+- `php artisan test`
+- `pytest`, from `forecasting-service`
+
+## Production checklist
+- `APP_ENV=production`, `APP_DEBUG=false`, a new `APP_KEY`, HTTPS, `SESSION_SECURE_COOKIE=true`
+- The application's database user must not have UPDATE or DELETE on `audit_logs`:
+  `REVOKE UPDATE, DELETE ON audit_logs FROM <app_user>;`
+- Run the queue worker under a process supervisor.
+- Keep the Python service on 127.0.0.1 and set `FORECAST_PYTHON_TOKEN` on both sides.
+- Never put `ANTHROPIC_API_KEY` anywhere except `.env`.
+- Back up PostgreSQL, including `storage/app/private` (uploaded files).
+- `php artisan demo:reset` refuses to run when `APP_ENV=production`.
