@@ -15,6 +15,8 @@ use Livewire\Component;
 use Livewire\WithPagination;
 use App\Services\Explanations\ExplanationService;
 use Illuminate\Support\Facades\RateLimiter;
+use App\Services\Purchasing\PurchaseOrderService;
+use Illuminate\Support\Facades\DB;
 
 #[Layout('layouts.app')]
 class Index extends Component
@@ -94,7 +96,8 @@ class Index extends Component
 
         $this->notice = 'Explanation ready. Open "Show working" to read it.';
     }
-    private function decide(int $id, RecommendationStatus $decision): void
+   
+        private function decide(int $id, RecommendationStatus $decision): void
     {
         $this->authorize('reorder.approve');
 
@@ -103,19 +106,37 @@ class Index extends Component
         // Scoped lookup: another organization's id throws and returns 404.
         $recommendation = ReorderRecommendation::findOrFail($id);
 
-        // Only a pending row can be decided, checked atomically in the UPDATE.
-        $changed = ReorderRecommendation::query()
-            ->whereKey($recommendation->id)
-            ->where('status', RecommendationStatus::Pending->value)
-            ->update([
-                'status' => $decision->value,
-                'decided_by' => auth()->id(),
-                'decided_at' => now(),
-            ]);
+        $order = null;
 
-        $this->notice = $changed === 1
-            ? 'Recommendation '.$decision->value.'.'
-            : 'That recommendation has already been decided or needs no order.';
+        $changed = DB::transaction(function () use ($recommendation, $decision, &$order) {
+            // Only a pending row can be decided, checked atomically in the UPDATE.
+            $changed = ReorderRecommendation::query()
+                ->whereKey($recommendation->id)
+                ->where('status', RecommendationStatus::Pending->value)
+                ->update([
+                    'status' => $decision->value,
+                    'decided_by' => auth()->id(),
+                    'decided_at' => now(),
+                ]);
+
+            if ($changed === 1 && $decision === RecommendationStatus::Approved) {
+                $order = app(PurchaseOrderService::class)->createFromRecommendation($recommendation, auth()->id());
+            }
+
+            return $changed;
+        });
+
+        if ($changed !== 1) {
+            $this->notice = 'That recommendation has already been decided or needs no order.';
+
+            return;
+        }
+
+        $this->notice = match (true) {
+            $decision === RecommendationStatus::Rejected => 'Recommendation rejected.',
+            $order !== null => "Approved. Draft purchase order {$order->po_number} created.",
+            default => 'Approved. No purchase order was created because no supplier is linked to this product.',
+        };
     }
 
     public function render(): View
@@ -142,7 +163,7 @@ class Index extends Component
             ->all();
 
         $recommendations = $base
-            ->with(['product', 'supplier'])
+            ->with(['product', 'supplier', 'purchaseOrder'])
             ->when($this->search !== '', function ($query) {
                 $term = '%'.$this->search.'%';
 

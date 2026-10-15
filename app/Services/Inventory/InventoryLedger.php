@@ -61,6 +61,15 @@ class InventoryLedger
             $onHand = $query->clone()->sum('quantity_change');
             $lastMovement = $query->clone()->max('occurred_at');
 
+                        // Open purchase orders are the source of truth for stock on order.
+            $onOrder = DB::table('purchase_order_items as i')
+                ->join('purchase_orders as p', 'p.id', '=', 'i.purchase_order_id')
+                ->where('p.organization_id', $organizationId)
+                ->where('p.status', 'sent')
+                ->where('p.warehouse_id', $warehouseId)
+                ->where('i.product_id', $productId)
+                ->sum('i.quantity');
+
             $balance = InventoryBalance::query()
                 ->where('product_id', $productId)
                 ->where('warehouse_id', $warehouseId)
@@ -70,6 +79,7 @@ class InventoryLedger
             $balance->product_id = $productId;
             $balance->warehouse_id = $warehouseId;
             $balance->quantity_on_hand = $onHand;
+                        $balance->quantity_on_order = $onOrder;
             $balance->last_movement_at = $lastMovement;
             $balance->recalculated_at = now();
             $balance->save();

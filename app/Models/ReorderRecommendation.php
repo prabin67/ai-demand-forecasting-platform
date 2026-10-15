@@ -7,6 +7,7 @@ use App\Enums\StockRisk;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ReorderRecommendation extends Model
 {
@@ -60,5 +61,10 @@ class ReorderRecommendation extends Model
     public function decidedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'decided_by');
+    }
+
+        public function purchaseOrder(): HasOne
+    {
+        return $this->hasOne(PurchaseOrder::class, 'reorder_recommendation_id');
     }
 }

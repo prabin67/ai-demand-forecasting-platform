@@ -130,7 +130,13 @@
                                     >
                                         {{ $rec->explanation ? 'Re-explain' : 'Explain' }}
                                     </flux:button>
-
+                                    @if ($rec->purchaseOrder)
+                                        @can('purchasing.view')
+                                            <flux:button size="sm" variant="ghost" :href="route('purchase-orders.show', $rec->purchaseOrder->id)" wire:navigate>
+                                                {{ $rec->purchaseOrder->po_number }}
+                                            </flux:button>
+                                        @endcan
+                                    @endif
                                     @can('reorder.approve')
                                         @if ($rec->status === App\Enums\RecommendationStatus::Pending)
                                             <flux:button size="sm" variant="primary" wire:click="approve({{ $rec->id }})">

@@ -24,6 +24,10 @@
                     @can('reorder.view')
     <flux:navlist.item icon="shopping-cart" :href="route('recommendations.index')" wire:navigate>Reorder</flux:navlist.item>
 @endcan
+
+@can('purchasing.view')
+    <flux:navlist.item icon="truck" :href="route('purchase-orders.index')" wire:navigate>Purchase orders</flux:navlist.item>
+@endcan
                 </flux:sidebar.group>
             </flux:sidebar.nav>
 

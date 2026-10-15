@@ -36,6 +36,7 @@ class ProvisionsOrganization
                     Permission::ForecastsView,
                     Permission::ForecastsRun,
                     Permission::ReorderView,
+                    Permission::PurchaseOrdersView,
                 ],
             ],
             'viewer' => [
@@ -46,6 +47,7 @@ class ProvisionsOrganization
                     Permission::InventoryView,
                     Permission::ForecastsView,
                     Permission::ReorderView,
+                    Permission::PurchaseOrdersView,
                 ],
             ],
         ];

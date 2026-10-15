@@ -23,6 +23,9 @@ Route::get('recommendations/{recommendation}/what-if', App\Livewire\Recommendati
 
 Route::get('forecasts', App\Livewire\Forecasts\Index::class)->name('forecasts.index');
 Route::get('forecasts/products/{product}', App\Livewire\Forecasts\ProductForecast::class)->name('forecasts.product');
+
+Route::get('purchase-orders', App\Livewire\Purchasing\Index::class)->name('purchase-orders.index');
+Route::get('purchase-orders/{purchaseOrder}', App\Livewire\Purchasing\Show::class)->name('purchase-orders.show');
 });
 
 require __DIR__ . '/settings.php';
