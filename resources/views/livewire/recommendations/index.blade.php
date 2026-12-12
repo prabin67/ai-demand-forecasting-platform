@@ -64,10 +64,8 @@
                         <th class="px-4 py-3 font-medium">Product</th>
                         <th class="px-4 py-3 font-medium">Risk</th>
                         <th class="px-4 py-3 text-right font-medium">Position</th>
-                        <th class="px-4 py-3 text-right font-medium">Reorder point</th>
                         <th class="px-4 py-3 text-right font-medium">Cover (days)</th>
                         <th class="px-4 py-3 text-right font-medium">Order qty</th>
-                        <th class="px-4 py-3 font-medium">Supplier</th>
                         <th class="px-4 py-3 font-medium">Status</th>
                         <th class="px-4 py-3"></th>
                     </tr>
@@ -81,7 +79,7 @@
                     >
                         <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
                             <td class="px-4 py-3">
-                                                              @can('forecasts.view')
+                                @can('forecasts.view')
                                     <a href="{{ route('forecasts.product', $rec->product_id) }}" wire:navigate
                                        class="font-medium text-zinc-900 hover:underline dark:text-white">{{ $rec->product->name }}</a>
                                 @else
@@ -89,85 +87,56 @@
                                 @endcan
                                 <p class="font-mono text-xs text-zinc-500">{{ $rec->product->sku }}</p>
                             </td>
+
                             <td class="px-4 py-3">
                                 <flux:badge size="sm" :color="$rec->risk_level->color()">{{ $rec->risk_level->label() }}</flux:badge>
-                                <p class="mt-1 text-xs text-zinc-500">{{ round($rec->stockout_risk * 100) }}% stockout</p>
+                                <p class="mt-1 text-xs text-zinc-500">{{ $rec->stockout_risk > 0.99 ? 'over 99' : round($rec->stockout_risk * 100) }}% stockout</p>
                             </td>
-                            <td class="px-4 py-3 text-right tabular-nums">{{ number_format($rec->inventory_position, 0) }}</td>
-                            <td class="px-4 py-3 text-right tabular-nums">{{ number_format($rec->reorder_point, 0) }}</td>
+
+                            <td class="px-4 py-3 text-right tabular-nums">
+                                {{ number_format($rec->inventory_position, 0) }}
+                                <p class="text-xs text-zinc-500">reorder at {{ number_format($rec->reorder_point, 0) }}</p>
+                            </td>
+
                             <td class="px-4 py-3 text-right tabular-nums">
                                 {{ $rec->days_of_cover === null ? '—' : number_format($rec->days_of_cover, 0) }}
                             </td>
+
                             <td class="px-4 py-3 text-right font-semibold tabular-nums">
                                 {{ $rec->recommended_quantity > 0 ? number_format($rec->recommended_quantity, 0) : '—' }}
                             </td>
-                            <td class="px-4 py-3">
-                                                                @if ($rec->supplier_id)
-                                    @can('suppliers.view')
-                                        <a href="{{ route('suppliers.products', $rec->supplier_id) }}" wire:navigate class="hover:underline">{{ $rec->supplier?->name }}</a>
-                                    @else
-                                        {{ $rec->supplier?->name }}
-                                    @endcan
-                                @else
-                                    No supplier
-                                @endif
-                                <p class="text-xs text-zinc-500">
-                                    {{ rtrim(rtrim(number_format($rec->lead_time_days, 1), '0'), '.') }} days
-                                    @if ($rec->lead_time_assumed)
-                                        <span class="text-amber-600">(assumed)</span>
-                                    @endif
-                                </p>
-                            </td>
+
                             <td class="px-4 py-3">
                                 <flux:badge size="sm" :color="$rec->status->color()">{{ $rec->status->label() }}</flux:badge>
+                                @if ($rec->purchaseOrder)
+                                    @can('purchasing.view')
+                                        <a href="{{ route('purchase-orders.show', $rec->purchaseOrder->id) }}" wire:navigate
+                                           class="mt-1 block font-mono text-xs underline">{{ $rec->purchaseOrder->po_number }}</a>
+                                    @endcan
+                                @endif
                             </td>
-                            <td class="px-4 py-3">
+
+                            <td class="whitespace-nowrap px-4 py-3">
                                 <div class="flex items-center justify-end gap-1">
-                                    <flux:button size="sm" variant="ghost" x-on:click="open = ! open">
-                                        <span x-text="open ? 'Hide working' : 'Show working'"></span>
-                                    </flux:button>
-                                    <flux:button size="sm" variant="ghost" :href="route('recommendations.what-if', $rec->id)" wire:navigate>
-                                        What if
-                                    </flux:button>
-                                    <flux:button
-                                        size="sm"
-                                        variant="ghost"
-                                        wire:click="explain({{ $rec->id }})"
-                                        wire:loading.attr="disabled"
-                                        wire:target="explain({{ $rec->id }})"
-                                    >
-                                        {{ $rec->explanation ? 'Re-explain' : 'Explain' }}
-                                    </flux:button>
-                                    @if ($rec->purchaseOrder)
-                                        @can('purchasing.view')
-                                            <flux:button size="sm" variant="ghost" :href="route('purchase-orders.show', $rec->purchaseOrder->id)" wire:navigate>
-                                                {{ $rec->purchaseOrder->po_number }}
-                                            </flux:button>
-                                        @endcan
-                                    @endif
                                     @can('reorder.approve')
                                         @if ($rec->status === App\Enums\RecommendationStatus::Pending)
-                                            <flux:button size="sm" variant="primary" wire:click="approve({{ $rec->id }})">
-                                                Approve
-                                            </flux:button>
-                                            <flux:button
-                                                size="sm"
-                                                variant="ghost"
-                                                wire:click="reject({{ $rec->id }})"
-                                                wire:confirm="Reject this recommendation?"
-                                            >
-                                                Reject
-                                            </flux:button>
+                                            <flux:button size="sm" variant="primary" wire:click="approve({{ $rec->id }})">Approve</flux:button>
+                                            <flux:button size="sm" variant="ghost" wire:click="reject({{ $rec->id }})"
+                                                         wire:confirm="Reject this recommendation?">Reject</flux:button>
                                         @endif
                                     @endcan
+
+                                    <flux:button size="sm" variant="ghost" x-on:click="open = ! open">
+                                        <span x-text="open ? 'Hide' : 'Details'"></span>
+                                    </flux:button>
                                 </div>
                             </td>
                         </tr>
 
                         <tr x-show="open" x-cloak class="bg-zinc-50 dark:bg-zinc-800/40">
-                            <td colspan="9" class="px-4 py-4">
-                                 @if ($rec->explanation)
-                                    <div class="mb-4 rounded-md border border-zinc-200 bg-white p-3 text-sm dark:border-zinc-700 dark:bg-zinc-900">
+                            <td colspan="7" class="px-4 py-4">
+                                @if ($rec->explanation)
+                                    <div class="mb-4 max-w-3xl rounded-md border border-zinc-200 bg-white p-3 text-sm dark:border-zinc-700 dark:bg-zinc-900">
                                         <p>{{ $rec->explanation }}</p>
                                         <p class="mt-2 text-xs text-zinc-500">
                                             {{ $rec->explanation_source === 'ai'
@@ -176,12 +145,13 @@
                                         </p>
                                     </div>
                                 @endif
+
                                 <div class="grid gap-6 text-sm sm:grid-cols-3">
                                     <div class="space-y-1">
                                         <p class="font-medium">Stock position</p>
                                         <p>On hand: <span class="tabular-nums">{{ number_format($rec->on_hand, 0) }}</span></p>
-                                        <p>Reserved: <span class="tabular-nums">−{{ number_format($rec->reserved, 0) }}</span></p>
-                                        <p>On order: <span class="tabular-nums">+{{ number_format($rec->on_order, 0) }}</span></p>
+                                        <p>Reserved: <span class="tabular-nums">{{ $rec->reserved > 0 ? '−'.number_format($rec->reserved, 0) : '0' }}</span></p>
+                                        <p>On order: <span class="tabular-nums">{{ $rec->on_order > 0 ? '+'.number_format($rec->on_order, 0) : '0' }}</span></p>
                                         <p class="font-medium">Position: <span class="tabular-nums">{{ number_format($rec->inventory_position, 0) }}</span></p>
                                     </div>
 
@@ -189,7 +159,22 @@
                                         <p class="font-medium">Demand and supply</p>
                                         <p>Forecast demand: <span class="tabular-nums">{{ number_format($rec->weekly_demand, 1) }}</span> per week</p>
                                         <p>Forecast error (std): <span class="tabular-nums">{{ number_format($rec->demand_std, 1) }}</span> per week</p>
-                                        <p>Lead time: {{ $rec->lead_time_days }} ± {{ $rec->lead_time_std_days }} days</p>
+                                        <p>
+                                            Supplier:
+                                            @if ($rec->supplier_id)
+                                                @can('suppliers.view')
+                                                    <a href="{{ route('suppliers.products', $rec->supplier_id) }}" wire:navigate class="underline">{{ $rec->supplier?->name }}</a>
+                                                @else
+                                                    {{ $rec->supplier?->name }}
+                                                @endcan
+                                            @else
+                                                none linked
+                                            @endif
+                                        </p>
+                                        <p>
+                                            Lead time: {{ rtrim(rtrim(number_format($rec->lead_time_days, 1), '0'), '.') }} ± {{ rtrim(rtrim(number_format($rec->lead_time_std_days, 1), '0'), '.') }} days
+                                            @if ($rec->lead_time_assumed)<span class="text-amber-600">(assumed)</span>@endif
+                                        </p>
                                         <p>Service level: {{ round($rec->service_level * 100, 1) }}%</p>
                                     </div>
 
@@ -203,7 +188,7 @@
                                     </div>
                                 </div>
 
-                                <p class="mt-4 text-xs text-zinc-500">
+                                <p class="mt-4 max-w-3xl text-xs text-zinc-500">
                                     @if ($rec->recommended_quantity > 0)
                                         Position is at or below the reorder point, so order up to
                                         {{ number_format($rec->order_up_to_level, 0) }}
@@ -217,13 +202,32 @@
                                         Decided {{ $rec->decided_at->diffForHumans() }}.
                                     @endif
                                 </p>
+
+                                <div class="mt-4 flex flex-wrap gap-2">
+                                    <flux:button size="sm" :href="route('recommendations.what-if', $rec->id)" wire:navigate>What if</flux:button>
+
+                                    <flux:button
+                                        size="sm"
+                                        wire:click="explain({{ $rec->id }})"
+                                        wire:loading.attr="disabled"
+                                        wire:target="explain({{ $rec->id }})"
+                                    >
+                                        {{ $rec->explanation ? 'Re-explain' : 'Explain' }}
+                                    </flux:button>
+
+                                    @can('forecasts.view')
+                                        <flux:button size="sm" variant="ghost" :href="route('forecasts.product', $rec->product_id)" wire:navigate>
+                                            Forecast for this product
+                                        </flux:button>
+                                    @endcan
+                                </div>
                             </td>
                         </tr>
                     </tbody>
                 @empty
                     <tbody>
                         <tr>
-                            <td colspan="9" class="px-4 py-12 text-center text-zinc-500">
+                            <td colspan="7" class="px-4 py-12 text-center text-zinc-500">
                                 No recommendations match these filters.
                             </td>
                         </tr>

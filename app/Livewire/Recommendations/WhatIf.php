@@ -106,7 +106,8 @@ class WhatIf extends Component
 
         $scenario = $run($serviceLevel);
 
-        $unitCost = $rec->product->unit_cost === null ? null : (float) $rec->product->unit_cost;
+        $cost = $source?->unit_cost ?? $rec->product->unit_cost;
+        $unitCost = $cost === null ? null : (float) $cost;
 
         $tradeoff = collect([0.90, 0.95, 0.975, 0.99, 0.995])->map(function (float $level) use ($run, $unitCost) {
             $result = $run($level);
@@ -181,7 +182,7 @@ class WhatIf extends Component
         ];
 
         if ($unitCost !== null) {
-            $rows[] = $row('Safety stock value', $rec->safety_stock * $unitCost, $s['safety_stock'] * $unitCost);
+            $rows[] = $row('Safety stock value ('.config('foresight.currency').')', $rec->safety_stock * $unitCost, $s['safety_stock'] * $unitCost);
         }
 
         return $rows;

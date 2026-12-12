@@ -102,7 +102,7 @@
                                     <th class="px-4 py-2 font-medium">Service level</th>
                                     <th class="px-4 py-2 text-right font-medium">Safety stock</th>
                                     <th class="px-4 py-2 text-right font-medium">Reorder point</th>
-                                    <th class="px-4 py-2 text-right font-medium">Safety stock value</th>
+                                    <th class="px-4 py-2 text-right font-medium">Safety stock value ({{ config('foresight.currency') }})</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">

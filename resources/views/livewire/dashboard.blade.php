@@ -27,33 +27,21 @@
         </flux:callout>
     @endif
 
-    <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <p class="text-xs text-zinc-500">Active products</p>
-            <p class="mt-1 text-2xl font-semibold tabular-nums">{{ number_format($activeProducts) }}</p>
-        </div>
+       <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <x-stat label="Active products">{{ number_format($activeProducts) }}</x-stat>
 
-        <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <p class="text-xs text-zinc-500">Forecast error (WAPE)</p>
-            <p class="mt-1 text-2xl font-semibold tabular-nums">
-                {{ $run && isset($run->metrics['overall_wape']) ? round($run->metrics['overall_wape'] * 100, 1).'%' : '—' }}
-            </p>
-        </div>
+        <x-stat label="Forecast error (WAPE)">
+            {{ $run && isset($run->metrics['overall_wape']) ? round($run->metrics['overall_wape'] * 100, 1).'%' : '—' }}
+        </x-stat>
 
         @if ($canSeeRecommendations)
-            <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-                <p class="text-xs text-zinc-500">Need action now</p>
-                <p class="mt-1 text-2xl font-semibold tabular-nums text-red-600">
-                    {{ ($counts['critical'] ?? 0) + ($counts['reorder'] ?? 0) }}
-                </p>
-                <p class="text-xs text-zinc-500">critical or at the reorder point</p>
-            </div>
+            <x-stat label="Need action now" tone="danger" hint="critical or at the reorder point">
+                {{ ($counts['critical'] ?? 0) + ($counts['reorder'] ?? 0) }}
+            </x-stat>
 
-            <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-                <p class="text-xs text-zinc-500">Orders awaiting approval</p>
-                <p class="mt-1 text-2xl font-semibold tabular-nums">{{ $pendingCount }}</p>
-                <p class="text-xs text-zinc-500">about {{ number_format($pendingValue, 0) }} at product unit cost</p>
-            </div>
+            <x-stat label="Orders awaiting approval" :hint="'about '.$pendingValueLabel.' at supplier cost where known'">
+                {{ $pendingCount }}
+            </x-stat>
         @endif
     </div>
 

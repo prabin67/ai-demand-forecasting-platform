@@ -38,30 +38,18 @@
         </div>
     @endcan
 
-    <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <p class="text-xs text-zinc-500">Order value</p>
-            <p class="mt-1 text-lg font-semibold tabular-nums">{{ number_format((float) $order->total(), 2) }}</p>
-        </div>
-        <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <p class="text-xs text-zinc-500">Promised lead time</p>
-            <p class="mt-1 text-lg font-semibold tabular-nums">{{ $order->lead_time_days }} days</p>
-        </div>
-        <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <p class="text-xs text-zinc-500">Expected</p>
-            <p class="mt-1 text-lg font-semibold">{{ $order->expected_at?->format('d M Y') ?? '—' }}</p>
-        </div>
-        <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <p class="text-xs text-zinc-500">Actual lead time</p>
-            <p class="mt-1 text-lg font-semibold tabular-nums">
-                {{ $order->actualLeadDays() === null ? '—' : $order->actualLeadDays().' days' }}
-            </p>
-            @if ($order->actualLeadDays() !== null)
-                <p class="text-xs text-zinc-500">
-                    {{ $order->actualLeadDays() - $order->lead_time_days > 0 ? 'Later than promised' : 'On time or early' }}
-                </p>
-            @endif
-        </div>
+       <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <x-stat label="Order value">{{ App\Support\Money::format($order->total(), 2) }}</x-stat>
+        <x-stat label="Promised lead time">{{ $order->lead_time_days }} days</x-stat>
+        <x-stat :label="$order->received_at ? 'Received on' : 'Expected'">
+            {{ ($order->received_at ?? $order->expected_at)?->format('d M Y') ?? '—' }}
+        </x-stat>
+        <x-stat
+            label="Actual lead time"
+            :hint="$order->actualLeadDays() === null ? null : ($order->actualLeadDays() - $order->lead_time_days > 0 ? 'Later than promised' : 'On time or early')"
+        >
+            {{ $order->actualLeadDays() === null ? '—' : ($order->actualLeadDays() === 0 ? 'Under a day' : $order->actualLeadDays().' days') }}
+        </x-stat>
     </div>
 
     <div class="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-700">
@@ -70,8 +58,8 @@
                 <tr>
                     <th class="px-4 py-3 font-medium">Product</th>
                     <th class="px-4 py-3 text-right font-medium">Quantity</th>
-                    <th class="px-4 py-3 text-right font-medium">Unit cost</th>
-                    <th class="px-4 py-3 text-right font-medium">Line total</th>
+                    <th class="px-4 py-3 text-right font-medium">Unit cost ({{ config('foresight.currency') }})</th>
+                    <th class="px-4 py-3 text-right font-medium">Line total ({{ config('foresight.currency') }})</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">

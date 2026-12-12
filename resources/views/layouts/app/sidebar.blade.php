@@ -10,47 +10,77 @@
                 <flux:sidebar.collapse class="lg:hidden" />
             </flux:sidebar.header>
 
-            <flux:sidebar.nav>
-                <flux:sidebar.group :heading="__('Platform')" class="grid">
+                    <flux:sidebar.nav>
+                <flux:sidebar.group :heading="__('Overview')" class="grid">
                     <flux:sidebar.item icon="home" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>
                         {{ __('Dashboard') }}
                     </flux:sidebar.item>
-                    @can('forecasts.view')
-    <flux:navlist.item icon="chart-bar" :href="route('forecasts.index')" wire:navigate>Forecasts</flux:navlist.item>
-@endcan
-                    <flux:navlist.item icon="tag" :href="route('categories.index')" wire:navigate>Categories</flux:navlist.item>
-                    <flux:navlist.item icon="tag" :href="route('products.index')" wire:navigate>Products</flux:navlist.item>
-                    <flux:navlist.item icon="arrow-up-tray" :href="route('imports.index')" wire:navigate>Imports</flux:navlist.item>
-                    @can('reorder.view')
-    <flux:navlist.item icon="shopping-cart" :href="route('recommendations.index')" wire:navigate>Reorder</flux:navlist.item>
-@endcan
-
-@can('purchasing.view')
-    <flux:navlist.item icon="truck" :href="route('purchase-orders.index')" wire:navigate>Purchase orders</flux:navlist.item>
-@endcan
-@can('suppliers.view')
-    <flux:navlist.item icon="building-storefront" :href="route('suppliers.index')" wire:navigate>Suppliers</flux:navlist.item>
-@endcan
-@can('warehouses.manage')
-    <flux:navlist.item icon="building-office" :href="route('warehouses.index')" wire:navigate>Warehouses</flux:navlist.item>
-@endcan
-@can('audit.view')
-    <flux:navlist.item icon="clipboard-document-list" :href="route('audit.index')" wire:navigate>Audit log</flux:navlist.item>
-@endcan
                 </flux:sidebar.group>
+
+                @canany(['forecasts.view', 'reorder.view', 'purchasing.view'])
+                    <flux:sidebar.group :heading="__('Planning')" class="grid">
+                        @can('forecasts.view')
+                            <flux:sidebar.item icon="chart-bar" :href="route('forecasts.index')" :current="request()->routeIs('forecasts.*')" wire:navigate>
+                                {{ __('Forecasts') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('reorder.view')
+                            <flux:sidebar.item icon="shopping-cart" :href="route('recommendations.index')" :current="request()->routeIs('recommendations.*')" wire:navigate>
+                                {{ __('Reorder') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('purchasing.view')
+                            <flux:sidebar.item icon="truck" :href="route('purchase-orders.index')" :current="request()->routeIs('purchase-orders.*')" wire:navigate>
+                                {{ __('Purchase orders') }}
+                            </flux:sidebar.item>
+                        @endcan
+                    </flux:sidebar.group>
+                @endcanany
+
+                @canany(['products.view', 'categories.manage', 'suppliers.view', 'warehouses.manage'])
+                    <flux:sidebar.group :heading="__('Catalogue')" class="grid">
+                        @can('products.view')
+                            <flux:sidebar.item icon="cube" :href="route('products.index')" :current="request()->routeIs('products.*')" wire:navigate>
+                                {{ __('Products') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('categories.manage')
+                            <flux:sidebar.item icon="tag" :href="route('categories.index')" :current="request()->routeIs('categories.*')" wire:navigate>
+                                {{ __('Categories') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('suppliers.view')
+                            <flux:sidebar.item icon="building-storefront" :href="route('suppliers.index')" :current="request()->routeIs('suppliers.*')" wire:navigate>
+                                {{ __('Suppliers') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('warehouses.manage')
+                            <flux:sidebar.item icon="building-office" :href="route('warehouses.index')" :current="request()->routeIs('warehouses.*')" wire:navigate>
+                                {{ __('Warehouses') }}
+                            </flux:sidebar.item>
+                        @endcan
+                    </flux:sidebar.group>
+                @endcanany
+
+                @canany(['data.import', 'audit.view'])
+                    <flux:sidebar.group :heading="__('Data and admin')" class="grid">
+                        @can('data.import')
+                            <flux:sidebar.item icon="arrow-up-tray" :href="route('imports.index')" :current="request()->routeIs('imports.*')" wire:navigate>
+                                {{ __('Imports') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('audit.view')
+                            <flux:sidebar.item icon="clipboard-document-list" :href="route('audit.index')" :current="request()->routeIs('audit.*')" wire:navigate>
+                                {{ __('Audit log') }}
+                            </flux:sidebar.item>
+                        @endcan
+                    </flux:sidebar.group>
+                @endcanany
             </flux:sidebar.nav>
 
             <flux:spacer />
 
-            <flux:sidebar.nav>
-                <flux:sidebar.item icon="folder-git-2" href="https://github.com/laravel/livewire-starter-kit" target="_blank">
-                    {{ __('Repository') }}
-                </flux:sidebar.item>
-
-                <flux:sidebar.item icon="book-open-text" href="https://laravel.com/docs/starter-kits#livewire" target="_blank">
-                    {{ __('Documentation') }}
-                </flux:sidebar.item>
-            </flux:sidebar.nav>
+            <flux:spacer />
 
             <x-desktop-user-menu class="hidden lg:block" :name="auth()->user()->name" />
         </flux:sidebar>

@@ -46,7 +46,7 @@
                             <flux:badge size="sm" :color="$order->status->color()">{{ $order->status->label() }}</flux:badge>
                         </td>
                         <td class="px-4 py-3 text-right tabular-nums">{{ $order->items->count() }}</td>
-                        <td class="px-4 py-3 text-right tabular-nums">{{ number_format((float) $order->total(), 2) }}</td>
+                        <td class="px-4 py-3 text-right tabular-nums">{{ App\Support\Money::format($order->total(), 2) }}</td>
                         <td class="px-4 py-3 text-zinc-600 dark:text-zinc-400">{{ $order->expected_at?->format('d M Y') ?? '—' }}</td>
                         <td class="px-4 py-3 text-right">
                             <flux:button size="sm" variant="ghost" :href="route('purchase-orders.show', $order->id)" wire:navigate>

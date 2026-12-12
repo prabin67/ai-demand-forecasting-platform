@@ -11,6 +11,7 @@ use App\Models\ReorderRecommendation;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
+use App\Support\Money;
 
 #[Layout('layouts.app')]
 class Dashboard extends Component
@@ -37,11 +38,15 @@ class Dashboard extends Component
                 ->pluck('n', 'risk_level')
                 ->all();
 
-            $pending = ReorderRecommendation::query()
+                $pending = ReorderRecommendation::query()
                 ->join('products', 'products.id', '=', 'reorder_recommendations.product_id')
+                ->leftJoin('supplier_products as sp', function ($join) {
+                    $join->on('sp.supplier_id', '=', 'reorder_recommendations.supplier_id')
+                        ->on('sp.product_id', '=', 'reorder_recommendations.product_id');
+                })
                 ->where('reorder_recommendations.forecast_run_id', $run->id)
                 ->where('reorder_recommendations.status', RecommendationStatus::Pending->value)
-                ->selectRaw('count(*) as n, coalesce(sum(reorder_recommendations.recommended_quantity * coalesce(products.unit_cost, 0)), 0) as total_value')
+                ->selectRaw('count(*) as n, coalesce(sum(reorder_recommendations.recommended_quantity * coalesce(sp.unit_cost, products.unit_cost, 0)), 0) as total_value')
                 ->first();
 
             $pendingCount = (int) $pending->n;
@@ -65,6 +70,7 @@ class Dashboard extends Component
             'urgent' => $urgent,
             'activeProducts' => Product::query()->where('is_active', true)->count(),
             'canSeeRecommendations' => $user->hasPermission(Permission::ReorderView),
+            'pendingValueLabel' => Money::format($pendingValue),
         ]);
     }
 }

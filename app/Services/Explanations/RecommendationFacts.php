@@ -37,7 +37,7 @@ class RecommendationFacts
             'safety_stock' => self::round($r->safety_stock),
             'reorder_point' => self::round($r->reorder_point),
             'order_up_to_level' => self::round($r->order_up_to_level),
-            'stockout_chance_percent' => self::round($r->stockout_risk * 100),
+            'stockout_chance_percent' => self::round($r->stockout_risk * 100, 1),
             'days_of_cover' => $r->days_of_cover === null ? null : self::round($r->days_of_cover),
             'recommended_quantity' => self::round($r->recommended_quantity),
         ];

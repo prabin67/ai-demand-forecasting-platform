@@ -34,9 +34,9 @@
             <p class="mt-1 text-zinc-600 dark:text-zinc-400">
                 Optional: <span class="font-mono">{{ implode(', ', $importType->optionalColumns()) }}</span>
             </p>
-            <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                Dates in day/month/year order. Include a <span class="font-mono">reference</span> column
-                so repeated uploads can be detected.
+            <p class="mt-2 text-xs text-zinc-500">
+                Dates as <span class="font-mono">2026-01-31</span> or day first, <span class="font-mono">31/01/2026</span>.
+                Include a <span class="font-mono">reference</span> column so repeated uploads can be detected.
             </p>
         </div>
 
@@ -64,7 +64,13 @@
         @endif
 
         <div class="flex items-center gap-3">
-            <flux:button type="submit" variant="primary" :disabled="$missingColumns !== []">
+                      <flux:button
+                type="submit"
+                variant="primary"
+                :disabled="$detectedHeaders === null || $missingColumns !== []"
+                wire:loading.attr="disabled"
+                wire:target="save,file"
+            >
                 Start import
             </flux:button>
 
