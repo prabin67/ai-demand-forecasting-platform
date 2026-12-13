@@ -53,6 +53,8 @@ function accessMatrix(): array
         'warehouses.edit' => P::WarehousesManage,
         'audit.index' => P::AuditView,
         'stock.index' => P::InventoryView,
+        'users.index' => P::UsersManage,
+        'roles.index' => P::RolesManage,
     ];
 }
 

@@ -67,11 +67,21 @@
                     </flux:sidebar.group>
                 @endcanany
 
-                @canany(['data.import', 'audit.view'])
+                               @canany(['data.import', 'users.manage', 'roles.manage', 'audit.view'])
                     <flux:sidebar.group :heading="__('Data and admin')" class="grid">
                         @can('data.import')
                             <flux:sidebar.item icon="arrow-up-tray" :href="route('imports.index')" :current="request()->routeIs('imports.*')" wire:navigate>
                                 {{ __('Imports') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('users.manage')
+                            <flux:sidebar.item icon="users" :href="route('users.index')" :current="request()->routeIs('users.*')" wire:navigate>
+                                {{ __('Users') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('roles.manage')
+                            <flux:sidebar.item icon="shield-check" :href="route('roles.index')" :current="request()->routeIs('roles.*')" wire:navigate>
+                                {{ __('Roles') }}
                             </flux:sidebar.item>
                         @endcan
                         @can('audit.view')

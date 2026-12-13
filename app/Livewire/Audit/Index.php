@@ -22,6 +22,7 @@ class Index extends Component
         'forecast' => 'Forecasts',
         'import' => 'Imports',
         'stock' => 'Stock counts',
+        'access' => 'Users and roles',
     ];
 
     #[Url(as: 'q', except: '')]
