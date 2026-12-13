@@ -97,11 +97,17 @@ class Index extends Component
                 ->orderByRaw('wape desc nulls last')
                 ->paginate(15);
 
+               $busy = $this->isBusy();
+
+        if (! $busy && $this->notice === 'Forecast started. This page updates as it runs.') {
+            $this->notice = null;
+        }
+
         return view('livewire.forecasts.index', [
             'runs' => $runs,
             'latest' => $latest,
             'items' => $items,
-            'busy' => $this->isBusy(),
+            'busy' => $busy,
         ]);
     }
 }
