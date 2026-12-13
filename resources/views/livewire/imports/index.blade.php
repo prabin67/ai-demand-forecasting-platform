@@ -1,8 +1,5 @@
 <div class="space-y-6" @if ($anyRunning) wire:poll.3s @endif>
-    @if (session('status'))
-        <flux:callout variant="success" icon="check-circle" heading="{{ session('status') }}" />
-    @endif
-
+   <x-notice :message="session('status')" />
     <div class="flex items-center justify-between gap-4">
         <div>
             <flux:heading size="xl">Imports</flux:heading>

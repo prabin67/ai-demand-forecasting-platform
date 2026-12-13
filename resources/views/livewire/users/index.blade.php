@@ -1,7 +1,5 @@
 <div class="space-y-6">
-    @if ($notice)
-        <flux:callout :variant="$noticeIsError ? 'danger' : 'success'" :icon="$noticeIsError ? 'x-circle' : 'check-circle'" heading="{{ $notice }}" />
-    @endif
+   <x-notice :message="$notice" :error="$noticeIsError" property="notice" />
 
     @if ($issuedPassword)
         <flux:callout variant="warning" icon="key" heading="Temporary password for {{ $issuedEmail }}">

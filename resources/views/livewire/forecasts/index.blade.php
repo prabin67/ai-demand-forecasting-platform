@@ -1,7 +1,5 @@
 <div class="space-y-6" @if ($busy) wire:poll.3s @endif>
-    @if ($notice)
-        <flux:callout variant="success" icon="check-circle" heading="{{ $notice }}" />
-    @endif
+    <x-notice :message="$notice" property="notice" />
 
     <div class="flex items-center justify-between gap-4">
         <div>
@@ -10,11 +8,24 @@
         </div>
 
         @can('forecasts.run')
-            <flux:button variant="primary" icon="play" wire:click="runForecast" :disabled="$busy">
+            <flux:button
+                variant="primary"
+                icon="play"
+                wire:click="runForecast"
+                wire:loading.attr="disabled"
+                wire:target="runForecast"
+                :disabled="$busy"
+            >
                 {{ $busy ? 'Running…' : 'Run forecast' }}
             </flux:button>
         @endcan
     </div>
+    @if ($busy)
+        <flux:callout icon="arrow-path" heading="A forecast is running">
+            It forecasts every product and then plans reorders. This page updates by itself, and you can leave it.
+            If it stays on Pending for more than a few minutes, check that the queue worker is running.
+        </flux:callout>
+    @endif
 
     <div class="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-700">
         <table class="w-full text-sm">

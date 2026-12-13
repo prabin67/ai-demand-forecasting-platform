@@ -1,7 +1,5 @@
 <div class="space-y-6">
-    @if ($notice)
-        <flux:callout :variant="$noticeIsError ? 'danger' : 'success'" :icon="$noticeIsError ? 'x-circle' : 'check-circle'" heading="{{ $notice }}" />
-    @endif
+   <x-notice :message="$notice" :error="$noticeIsError" property="notice" />
 
     <div class="flex items-center justify-between gap-4">
         <div>

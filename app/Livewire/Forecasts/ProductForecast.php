@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\ReorderRecommendation;
 use App\Services\Forecasting\ChartGeometry;
 use App\Services\Forecasting\DemandSeriesBuilder;
+use App\Support\Quantity;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -51,6 +52,7 @@ class ProductForecast extends Component
             ->get();
 
         $chart = null;
+        $tips = [];
         $labels = [];
 
         if ($forecasts->isNotEmpty()) {
@@ -70,6 +72,15 @@ class ProductForecast extends Component
                     'upper' => (float) $f->upper_bound,
                 ])->all(),
             );
+
+            foreach ($history as $week => $value) {
+                $tips[] = CarbonImmutable::parse($week)->format('d M Y').': '.Quantity::format($value).' units sold';
+            }
+
+            foreach ($forecasts as $f) {
+                $tips[] = $f->period_start->format('d M Y').': forecast '.number_format((float) $f->forecast_quantity, 1)
+                    .' (80% range '.number_format((float) $f->lower_bound, 1).' to '.number_format((float) $f->upper_bound, 1).')';
+            }
 
             $labels = [
                 'start' => $history === [] ? null : CarbonImmutable::parse(array_key_first($history))->format('d M Y'),
@@ -91,6 +102,7 @@ class ProductForecast extends Component
             'chart' => $chart,
             'labels' => $labels,
             'recommendation' => $recommendation,
+            'tips' => $tips,
         ]);
     }
 }

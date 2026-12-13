@@ -55,6 +55,13 @@
                               class="fill-zinc-500" font-size="11">{{ $tick['label'] }}</text>
                     @endforeach
 
+                         @foreach ($chart['columns'] as $i => $column)
+                        <rect x="{{ $column['x'] }}" y="12" width="{{ $column['width'] }}" height="240"
+                              class="fill-transparent hover:fill-zinc-500/10">
+                            <title>Week starting {{ $tips[$i] ?? '' }}</title>
+                        </rect>
+                    @endforeach
+
                     @if ($chart['band'] !== '')
                         <polygon points="{{ $chart['band'] }}" class="fill-blue-500/20" />
                     @endif

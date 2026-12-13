@@ -1,7 +1,5 @@
 <div class="space-y-6">
-    @if ($notice)
-        <flux:callout variant="success" icon="check-circle" heading="{{ $notice }}" />
-    @endif
+   <x-notice :message="$notice" property="notice" />
 
     <div>
         <flux:heading size="xl">Reorder recommendations</flux:heading>

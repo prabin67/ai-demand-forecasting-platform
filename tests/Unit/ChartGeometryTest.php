@@ -43,3 +43,12 @@ test('an empty chart does not fail', function () {
 
     expect($chart['history'])->toBe('')->and($chart['end_x'])->toBeNull();
 });
+
+test('every week gets a hover column inside the plot', function () {
+    $chart = ChartGeometry::build([10, 20], [['forecast' => 15, 'lower' => 10, 'upper' => 20]]);
+
+    expect($chart['columns'])->toHaveCount(3)
+        ->and($chart['columns'][0])->toBe(['x' => 48.0, 'width' => 185.0])
+        ->and($chart['columns'][1])->toBe(['x' => 233.0, 'width' => 370.0])
+        ->and($chart['columns'][2])->toBe(['x' => 603.0, 'width' => 185.0]);
+});

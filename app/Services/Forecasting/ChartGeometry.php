@@ -74,6 +74,18 @@ class ChartGeometry
             ];
         }
 
+        // One hover column per week, clipped to the plot area.
+        $step = $total > 1 ? $plotWidth / ($total - 1) : $plotWidth;
+        $columns = [];
+
+        for ($i = 0; $i < $total; $i++) {
+            $centre = $x($i);
+            $start = max(self::LEFT, $centre - $step / 2);
+            $end = min(self::WIDTH - self::RIGHT, $centre + $step / 2);
+
+            $columns[] = ['x' => round($start, 1), 'width' => round($end - $start, 1)];
+        }
+
         return [
             'width' => self::WIDTH,
             'height' => self::HEIGHT,
@@ -86,6 +98,7 @@ class ChartGeometry
                 ? implode(' ', array_merge($upperPoints, array_reverse($lowerPoints)))
                 : '',
             'ticks' => $ticks,
+            'columns' => $columns,
             'split_x' => $historyCount > 0 && $forecastCount > 0 ? round($x($historyCount - 1), 1) : null,
             'end_x' => $total > 0 ? round($x($total - 1), 1) : null,
         ];
