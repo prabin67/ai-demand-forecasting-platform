@@ -43,6 +43,40 @@
             />
         </div>
 
+        <div class="space-y-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
+            <div>
+                <flux:heading size="lg">Planning</flux:heading>
+                <flux:text size="sm">
+                    Leave blank to use your organization's defaults: {{ $defaultServiceLevel }}% service level and
+                    {{ $defaultCoverWeeks }} weeks of cover. Changes apply the next time a forecast is run.
+                </flux:text>
+            </div>
+
+            <div class="grid gap-6 sm:grid-cols-2">
+                <flux:input
+                    wire:model="service_level"
+                    label="Service level override (%)"
+                    type="number"
+                    step="0.1"
+                    min="50"
+                    max="99.9"
+                    placeholder="{{ $defaultServiceLevel }}"
+                    description="Chance of not running out while an order is on its way. Higher means more safety stock."
+                />
+
+                <flux:input
+                    wire:model="cover_weeks"
+                    label="Weeks of cover override"
+                    type="number"
+                    step="1"
+                    min="0"
+                    max="52"
+                    placeholder="{{ $defaultCoverWeeks }}"
+                    description="How many weeks of demand to buy beyond the reorder point."
+                />
+            </div>
+        </div>
+
         <flux:switch wire:model="is_active" label="Active" description="Inactive products are excluded from forecasting." />
 
         <div class="flex items-center gap-3">

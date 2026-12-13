@@ -23,6 +23,7 @@ class Index extends Component
         'import' => 'Imports',
         'stock' => 'Stock counts',
         'access' => 'Users and roles',
+        'product' => 'Product settings',
     ];
 
     #[Url(as: 'q', except: '')]
