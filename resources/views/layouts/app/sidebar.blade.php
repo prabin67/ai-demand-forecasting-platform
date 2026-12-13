@@ -37,11 +37,16 @@
                     </flux:sidebar.group>
                 @endcanany
 
-                @canany(['products.view', 'categories.manage', 'suppliers.view', 'warehouses.manage'])
+               @canany(['products.view', 'inventory.view', 'categories.manage', 'suppliers.view', 'warehouses.manage'])
                     <flux:sidebar.group :heading="__('Catalogue')" class="grid">
                         @can('products.view')
                             <flux:sidebar.item icon="cube" :href="route('products.index')" :current="request()->routeIs('products.*')" wire:navigate>
                                 {{ __('Products') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('inventory.view')
+                            <flux:sidebar.item icon="archive-box" :href="route('stock.index')" :current="request()->routeIs('stock.*')" wire:navigate>
+                                {{ __('Stock levels') }}
                             </flux:sidebar.item>
                         @endcan
                         @can('categories.manage')

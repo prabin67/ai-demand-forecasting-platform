@@ -21,6 +21,7 @@ class Index extends Component
         'supplier_product' => 'Supplier terms',
         'forecast' => 'Forecasts',
         'import' => 'Imports',
+        'stock' => 'Stock counts',
     ];
 
     #[Url(as: 'q', except: '')]

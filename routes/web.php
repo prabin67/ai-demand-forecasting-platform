@@ -45,6 +45,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('warehouses/{warehouse}/edit', App\Livewire\Warehouses\Form::class)->name('warehouses.edit');
 
     Route::get('audit', App\Livewire\Audit\Index::class)->name('audit.index');
+    Route::get('stock', App\Livewire\Stock\Index::class)->name('stock.index');
 
 });
 
