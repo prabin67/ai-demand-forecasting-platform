@@ -15,7 +15,6 @@ use App\Services\Explanations\NumberGuard;
 use App\Services\Explanations\RecommendationFacts;
 use App\Services\Explanations\TemplateExplanation;
 use Database\Seeders\PermissionSeeder;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
@@ -172,7 +171,7 @@ describe('on the screen', function () {
         expect($this->rec->fresh()->explanation)->not->toBeNull();
     });
 
-       test('a user without reorder view cannot', function () {
+    test('a user without reorder view cannot', function () {
         $stranger = User::factory()->create(['organization_id' => $this->org->id, 'role_id' => null]);
 
         Livewire::actingAs($stranger)->test(Index::class)->assertForbidden();

@@ -29,8 +29,7 @@ class SalesHistoryImporter
 
     public function __construct(
         private readonly InventoryLedger $ledger,
-    ) {
-    }
+    ) {}
 
     public function import(ImportRun $run): void
     {
@@ -153,7 +152,7 @@ class SalesHistoryImporter
         ];
     }
 
-       private function parseDate(string $value): CarbonImmutable
+    private function parseDate(string $value): CarbonImmutable
     {
         if ($value === '') {
             throw new RowException('Date is missing.', 'date');
@@ -162,7 +161,7 @@ class SalesHistoryImporter
         foreach (['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'Y/m/d', 'Y-m-d H:i:s'] as $format) {
             try {
                 $parsed = CarbonImmutable::createFromFormat($format, $value);
-            } catch (\Throwable) {
+            } catch (Throwable) {
                 continue;
             }
 

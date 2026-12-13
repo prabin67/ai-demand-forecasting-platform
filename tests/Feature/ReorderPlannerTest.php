@@ -1,9 +1,9 @@
 <?php
 
 use App\Enums\ForecastRunStatus;
+use App\Enums\InventoryTransactionType as Type;
 use App\Enums\RecommendationStatus;
 use App\Enums\StockRisk;
-use App\Enums\InventoryTransactionType as Type;
 use App\Models\ForecastRun;
 use App\Models\InventoryBalance;
 use App\Models\InventoryTransaction;

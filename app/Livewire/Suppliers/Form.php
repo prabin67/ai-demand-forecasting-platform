@@ -17,11 +17,17 @@ class Form extends Component
     public ?Supplier $supplier = null;
 
     public string $code = '';
+
     public string $name = '';
+
     public string $contact_name = '';
+
     public string $email = '';
+
     public string $phone = '';
+
     public string $address = '';
+
     public bool $is_active = true;
 
     public function mount(?Supplier $supplier = null): void
@@ -71,7 +77,7 @@ class Form extends Component
 
         $data = $this->validate();
 
-        $supplier = $this->supplier ?? new Supplier();
+        $supplier = $this->supplier ?? new Supplier;
 
         $supplier->fill([
             'code' => trim($data['code']),

@@ -43,7 +43,7 @@ class DemoReset extends Command
         $this->step('Rebuilding the schema', fn () => $this->call('migrate:fresh', ['--force' => true]));
         $this->step('Seeding permissions', fn () => $this->call('db:seed', ['--class' => PermissionSeeder::class, '--force' => true]));
 
-        $user = new User();
+        $user = new User;
         $user->forceFill([
             'name' => 'Demo Owner',
             'email' => $this->option('email'),

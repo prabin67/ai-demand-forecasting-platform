@@ -3,8 +3,8 @@
 namespace Database\Factories;
 
 use App\Models\Category;
-use Illuminate\Database\Eloquent\Factories\Factory;
 use App\Models\Organization;
+use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
  * @extends Factory<Category>
@@ -25,5 +25,5 @@ class CategoryFactory extends Factory
             'name' => ucwords($name),
             'slug' => str($name)->slug()->toString(),
         ];
-    }   
+    }
 }

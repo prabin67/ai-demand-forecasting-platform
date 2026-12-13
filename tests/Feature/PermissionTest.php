@@ -108,7 +108,7 @@ test('a user without a role has no permissions', function () {
 test('provisioning creates the three default roles', function () {
     $organization = Organization::factory()->create();
 
-    (new ProvisionsOrganization())->provision($organization);
+    (new ProvisionsOrganization)->provision($organization);
 
     expect($organization->roles()->count())->toBe(3)
         ->and($organization->roles()->pluck('slug')->all())
@@ -118,7 +118,7 @@ test('provisioning creates the three default roles', function () {
 test('the owner role holds every permission', function () {
     $organization = Organization::factory()->create();
 
-    (new ProvisionsOrganization())->provision($organization);
+    (new ProvisionsOrganization)->provision($organization);
 
     $owner = $organization->roles()->where('slug', 'owner')->first();
 
@@ -129,7 +129,7 @@ test('the owner role holds every permission', function () {
 test('a planner cannot approve reorders or manage users', function () {
     $organization = Organization::factory()->create();
 
-    (new ProvisionsOrganization())->provision($organization);
+    (new ProvisionsOrganization)->provision($organization);
 
     $planner = $organization->roles()->where('slug', 'planner')->first();
 
@@ -142,7 +142,7 @@ test('a planner cannot approve reorders or manage users', function () {
 test('a viewer holds only read permissions', function () {
     $organization = Organization::factory()->create();
 
-    (new ProvisionsOrganization())->provision($organization);
+    (new ProvisionsOrganization)->provision($organization);
 
     $viewer = $organization->roles()->where('slug', 'viewer')->first();
 
@@ -166,7 +166,7 @@ test('a user only belongs to their own organization', function () {
 test('deleting an organization removes its roles but not the permissions', function () {
     $organization = Organization::factory()->create();
 
-    (new ProvisionsOrganization())->provision($organization);
+    (new ProvisionsOrganization)->provision($organization);
 
     $organization->delete();
 
@@ -177,7 +177,7 @@ test('deleting an organization removes its roles but not the permissions', funct
 test('deleting an organization keeps its users but detaches them from the organization and role', function () {
     $organization = Organization::factory()->create();
 
-    (new ProvisionsOrganization())->provision($organization);
+    (new ProvisionsOrganization)->provision($organization);
 
     $owner = $organization->roles()->where('slug', 'owner')->first();
 

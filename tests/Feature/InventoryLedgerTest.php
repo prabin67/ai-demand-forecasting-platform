@@ -20,7 +20,7 @@ beforeEach(function () {
         'organization_id' => $this->organization->id,
     ]);
 
-    $this->ledger = new InventoryLedger();
+    $this->ledger = new InventoryLedger;
 });
 
 test('recording a receipt creates a balance', function () {

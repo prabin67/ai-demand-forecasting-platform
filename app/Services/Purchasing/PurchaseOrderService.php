@@ -10,15 +10,13 @@ use App\Models\PurchaseOrderItem;
 use App\Models\ReorderRecommendation;
 use App\Models\SupplierProduct;
 use App\Models\Warehouse;
+use App\Services\Audit\AuditLogger;
 use App\Services\Inventory\InventoryLedger;
 use Illuminate\Support\Facades\DB;
-use App\Services\Audit\AuditLogger;
 
 class PurchaseOrderService
 {
-    public function __construct(private readonly InventoryLedger $ledger)
-    {
-    }
+    public function __construct(private readonly InventoryLedger $ledger) {}
 
     /**
      * A draft order for an approved recommendation, or null when there is
@@ -75,6 +73,7 @@ class PurchaseOrderService
                 $po,
                 ['supplier_id' => $po->supplier_id, 'recommendation_id' => $rec->id, 'quantity' => $rec->recommended_quantity],
             );
+
             return $po;
         });
     }
@@ -131,7 +130,7 @@ class PurchaseOrderService
                     ],
                 );
             }
-         AuditLogger::record('purchase_order.received', "Received {$po->po_number}", $po, ['supplier_id' => $po->supplier_id]);
+            AuditLogger::record('purchase_order.received', "Received {$po->po_number}", $po, ['supplier_id' => $po->supplier_id]);
         });
     }
 
@@ -153,7 +152,7 @@ class PurchaseOrderService
             if ($wasSent) {
                 $this->recalculate($po);
             }
-             AuditLogger::record('purchase_order.cancelled', "Cancelled {$po->po_number}", $po, ['was_sent' => $wasSent]);
+            AuditLogger::record('purchase_order.cancelled', "Cancelled {$po->po_number}", $po, ['was_sent' => $wasSent]);
         });
     }
 

@@ -29,7 +29,7 @@ class Show extends Component
         $this->purchaseOrderId = $purchaseOrder->id;
     }
 
-        public function sendOrder(PurchaseOrderService $service): void
+    public function sendOrder(PurchaseOrderService $service): void
     {
         $this->perform(
             fn (PurchaseOrder $po) => $service->send($po),
@@ -66,7 +66,6 @@ class Show extends Component
             $this->noticeIsError = true;
         }
     }
-   
 
     public function render(): View
     {

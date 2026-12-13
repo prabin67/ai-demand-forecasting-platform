@@ -28,7 +28,7 @@ enum Permission: string
     // Replenishment
     case ReorderView = 'reorder.view';
     case ReorderApprove = 'reorder.approve';
-        // Purchasing
+    // Purchasing
     case PurchaseOrdersView = 'purchasing.view';
     case PurchaseOrdersManage = 'purchasing.manage';
 

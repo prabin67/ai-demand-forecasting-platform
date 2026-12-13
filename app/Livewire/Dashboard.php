@@ -8,10 +8,10 @@ use App\Enums\RecommendationStatus;
 use App\Models\ForecastRun;
 use App\Models\Product;
 use App\Models\ReorderRecommendation;
+use App\Support\Money;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
-use App\Support\Money;
 
 #[Layout('layouts.app')]
 class Dashboard extends Component
@@ -38,7 +38,7 @@ class Dashboard extends Component
                 ->pluck('n', 'risk_level')
                 ->all();
 
-                $pending = ReorderRecommendation::query()
+            $pending = ReorderRecommendation::query()
                 ->join('products', 'products.id', '=', 'reorder_recommendations.product_id')
                 ->leftJoin('supplier_products as sp', function ($join) {
                     $join->on('sp.supplier_id', '=', 'reorder_recommendations.supplier_id')

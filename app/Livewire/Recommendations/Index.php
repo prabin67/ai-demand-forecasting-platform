@@ -7,22 +7,22 @@ use App\Enums\RecommendationStatus;
 use App\Enums\StockRisk;
 use App\Models\ForecastRun;
 use App\Models\ReorderRecommendation;
+use App\Services\Audit\AuditLogger;
+use App\Services\Explanations\ExplanationService;
+use App\Services\Purchasing\PurchaseOrderService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
-use App\Services\Explanations\ExplanationService;
-use Illuminate\Support\Facades\RateLimiter;
-use App\Services\Purchasing\PurchaseOrderService;
-use Illuminate\Support\Facades\DB;
-use App\Services\Audit\AuditLogger;
 
 #[Layout('layouts.app')]
 class Index extends Component
 {
-    use WithPagination, AuthorizesRequests;
+    use AuthorizesRequests, WithPagination;
 
     #[Url(as: 'q', except: '')]
     public string $search = '';
@@ -75,7 +75,7 @@ class Index extends Component
         $this->decide($id, RecommendationStatus::Rejected);
     }
 
-        public function explain(int $id, ExplanationService $explanations): void
+    public function explain(int $id, ExplanationService $explanations): void
     {
         $this->authorize('reorder.view');
 
@@ -97,8 +97,8 @@ class Index extends Component
 
         $this->notice = 'Explanation ready. Open "Show working" to read it.';
     }
-   
-        private function decide(int $id, RecommendationStatus $decision): void
+
+    private function decide(int $id, RecommendationStatus $decision): void
     {
         $this->authorize('reorder.approve');
 
@@ -120,7 +120,7 @@ class Index extends Component
                     'decided_at' => now(),
                 ]);
 
-                            if ($changed === 1) {
+            if ($changed === 1) {
                 AuditLogger::record(
                     'recommendation.'.$decision->value,
                     ucfirst($decision->value).' a reorder of '.number_format($recommendation->recommended_quantity, 0)

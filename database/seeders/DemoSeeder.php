@@ -49,7 +49,7 @@ class DemoSeeder extends Seeder
         );
 
         if ($organization->roles()->count() === 0) {
-            (new ProvisionsOrganization())->provision($organization);
+            (new ProvisionsOrganization)->provision($organization);
         }
 
         $owner = $organization->roles()->where('slug', 'owner')->first();

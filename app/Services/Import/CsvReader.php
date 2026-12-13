@@ -8,9 +8,7 @@ use League\Csv\Statement;
 
 class CsvReader
 {
-    public function __construct(private readonly string $path)
-    {
-    }
+    public function __construct(private readonly string $path) {}
 
     /**
      * Column headers, normalised to lowercase snake_case.

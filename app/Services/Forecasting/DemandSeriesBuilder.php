@@ -17,14 +17,14 @@ class DemandSeriesBuilder
      * launched last month is not padded with a year of false zeros.
      *
      * @param  array<int>|null  $productIds
-     * @return array<int, array<string, float>>  product_id => [week_start => demand]
+     * @return array<int, array<string, float>> product_id => [week_start => demand]
      */
     public function build(
         int $organizationId,
         ?CarbonImmutable $asOf = null,
         ?array $productIds = null,
     ): array {
-                $asOf ??= CarbonImmutable::now();
+        $asOf ??= CarbonImmutable::now();
 
         // Monday of the current week. The current week is incomplete,
         // and forecasting on it would teach the model a false dip.
@@ -50,7 +50,7 @@ class DemandSeriesBuilder
         $dataEnd = CarbonImmutable::parse($lastDemand)->startOfWeek()->addWeek();
         $endExclusive = $dataEnd->lt($calendarEnd) ? $dataEnd : $calendarEnd;
 
-     $rows = DB::table('inventory_transactions')
+        $rows = DB::table('inventory_transactions')
             ->selectRaw("product_id, date_trunc('week', occurred_at)::date as week_start, -SUM(quantity_change) as demand")
             ->where('organization_id', $organizationId)
             ->whereIn('type', $demandTypes)

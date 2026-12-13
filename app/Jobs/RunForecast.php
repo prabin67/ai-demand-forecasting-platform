@@ -5,9 +5,9 @@ namespace App\Jobs;
 use App\Enums\ForecastRunStatus;
 use App\Models\ForecastRun;
 use App\Services\Forecasting\ForecastEngine;
+use App\Services\Inventory\ReorderPlanner;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use App\Services\Inventory\ReorderPlanner;
 use Throwable;
 
 class RunForecast implements ShouldQueue
@@ -18,11 +18,9 @@ class RunForecast implements ShouldQueue
 
     public int $tries = 1;
 
-    public function __construct(public readonly int $forecastRunId)
-    {
-    }
+    public function __construct(public readonly int $forecastRunId) {}
 
-     public function handle(ForecastEngine $engine, ReorderPlanner $planner): void
+    public function handle(ForecastEngine $engine, ReorderPlanner $planner): void
     {
         $run = ForecastRun::withoutGlobalScopes()->findOrFail($this->forecastRunId);
 

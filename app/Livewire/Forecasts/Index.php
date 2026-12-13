@@ -6,18 +6,18 @@ use App\Enums\ForecastRunStatus;
 use App\Jobs\RunForecast;
 use App\Models\ForecastRun;
 use App\Models\ForecastRunProduct;
+use App\Services\Audit\AuditLogger;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
-use App\Services\Audit\AuditLogger;
 
 #[Layout('layouts.app')]
 class Index extends Component
 {
-    use WithPagination, AuthorizesRequests;
+    use AuthorizesRequests, WithPagination;
 
     #[Url(as: 'q', except: '')]
     public string $search = '';
@@ -97,7 +97,7 @@ class Index extends Component
                 ->orderByRaw('wape desc nulls last')
                 ->paginate(15);
 
-               $busy = $this->isBusy();
+        $busy = $this->isBusy();
 
         if (! $busy && $this->notice === 'Forecast started. This page updates as it runs.') {
             $this->notice = null;

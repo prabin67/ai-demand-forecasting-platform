@@ -6,6 +6,7 @@ use App\Enums\Permission as PermissionEnum;
 use App\Enums\PurchaseOrderStatus;
 use App\Enums\RecommendationStatus;
 use App\Enums\StockRisk;
+use App\Livewire\Purchasing\Index;
 use App\Livewire\Purchasing\Show;
 use App\Livewire\Recommendations\Index as RecommendationsIndex;
 use App\Models\ForecastRun;
@@ -263,7 +264,7 @@ test('the order list only shows the user organization', function () {
     $this->actingAs($this->viewer)->get(route('purchase-orders.index'))->assertOk();
 
     Livewire::actingAs($this->viewer)
-        ->test(App\Livewire\Purchasing\Index::class)
+        ->test(Index::class)
         ->assertViewHas('orders', fn ($orders) => $orders->total() === 1);
 });
 
@@ -323,7 +324,7 @@ test('a refused action shows its reason instead of failing', function () {
 
 test('roles:sync gives existing default roles a new permission', function () {
     $organization = Organization::factory()->create();
-    (new ProvisionsOrganization())->provision($organization);
+    (new ProvisionsOrganization)->provision($organization);
 
     $planner = $organization->roles()->where('slug', 'planner')->first();
     $planner->permissions()->detach(Permission::where('name', 'purchasing.view')->value('id'));

@@ -7,7 +7,7 @@ use App\Services\Forecasting\Methods\NaiveMethod;
 use App\Services\Forecasting\Methods\SeasonalNaiveMethod;
 
 test('naive repeats the last observation', function () {
-    expect((new NaiveMethod())->forecast([1, 2, 3], 3))->toBe([3.0, 3.0, 3.0]);
+    expect((new NaiveMethod)->forecast([1, 2, 3], 3))->toBe([3.0, 3.0, 3.0]);
 });
 
 test('moving average uses only the most recent window', function () {
@@ -25,7 +25,7 @@ test('seasonal naive refuses a history shorter than one season', function () {
 })->throws(InvalidArgumentException::class);
 
 test('exponential smoothing returns the level of a constant series', function () {
-    $forecast = (new ExponentialSmoothingMethod())->forecast(array_fill(0, 20, 7.0), 3);
+    $forecast = (new ExponentialSmoothingMethod)->forecast(array_fill(0, 20, 7.0), 3);
 
     expect($forecast[0])->toEqualWithDelta(7.0, 0.0001)
         ->and($forecast)->toHaveCount(3);
@@ -34,7 +34,7 @@ test('exponential smoothing returns the level of a constant series', function ()
 test('exponential smoothing follows a level shift', function () {
     $history = array_merge(array_fill(0, 20, 5.0), array_fill(0, 20, 10.0));
 
-    expect((new ExponentialSmoothingMethod())->forecast($history, 1)[0])->toBeGreaterThan(9.0);
+    expect((new ExponentialSmoothingMethod)->forecast($history, 1)[0])->toBeGreaterThan(9.0);
 });
 
 test('accuracy metrics are computed correctly', function () {

@@ -9,8 +9,8 @@ use App\Models\Product;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
-use Livewire\Livewire;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Livewire\Livewire;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
@@ -153,7 +153,7 @@ test('deleting a category keeps its products', function () {
         'category_id' => $category->id,
     ]);
 
-        Livewire::actingAs($this->manager)
+    Livewire::actingAs($this->manager)
         ->test(Index::class)
         ->call('delete', $category->id);
 

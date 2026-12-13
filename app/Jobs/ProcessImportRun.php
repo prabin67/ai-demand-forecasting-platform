@@ -18,9 +18,7 @@ class ProcessImportRun implements ShouldQueue
 
     public int $tries = 1;
 
-    public function __construct(public readonly int $importRunId)
-    {
-    }
+    public function __construct(public readonly int $importRunId) {}
 
     public function handle(SalesHistoryImporter $salesImporter): void
     {

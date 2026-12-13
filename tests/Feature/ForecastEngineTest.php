@@ -135,7 +135,7 @@ test('the run records accuracy and which methods were chosen', function () {
 
     $metrics = $run->fresh()->metrics;
 
-        expect($metrics['overall_wape'])->toEqual(0)
+    expect($metrics['overall_wape'])->toEqual(0)
         ->and($metrics['model_wins'])->toHaveKey('naive');
 });
 

@@ -4,9 +4,7 @@ namespace App\Services\Forecasting\Methods;
 
 class MovingAverageMethod implements ForecastMethod
 {
-    public function __construct(private readonly int $window = 4)
-    {
-    }
+    public function __construct(private readonly int $window = 4) {}
 
     public function name(): string
     {

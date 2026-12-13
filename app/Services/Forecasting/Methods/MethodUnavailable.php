@@ -7,6 +7,4 @@ use RuntimeException;
 /**
  * A method cannot forecast this series. Expected and harmless: the method is skipped.
  */
-class MethodUnavailable extends RuntimeException
-{
-}
+class MethodUnavailable extends RuntimeException {}

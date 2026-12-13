@@ -10,9 +10,7 @@ use InvalidArgumentException;
  */
 class SeasonalNaiveMethod implements ForecastMethod
 {
-    public function __construct(private readonly int $season = 52)
-    {
-    }
+    public function __construct(private readonly int $season = 52) {}
 
     public function name(): string
     {

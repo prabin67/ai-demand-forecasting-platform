@@ -27,7 +27,7 @@ beforeEach(function () {
 
     // A Wednesday. The week starting Monday 2026-09-21 is incomplete.
     $this->asOf = CarbonImmutable::parse('2026-09-23');
-    $this->builder = new DemandSeriesBuilder();
+    $this->builder = new DemandSeriesBuilder;
 });
 
 test('sales are summed by week, returns are netted and gaps are zero-filled', function () {

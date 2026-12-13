@@ -9,7 +9,7 @@ class NumberGuard
 {
     /**
      * @param  array<int, float>  $allowed
-     * @return array<int, string>  the numbers that are not allowed
+     * @return array<int, string> the numbers that are not allowed
      */
     public static function unsupported(string $text, array $allowed): array
     {

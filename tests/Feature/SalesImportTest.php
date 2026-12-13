@@ -12,8 +12,8 @@ use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\Import\SalesHistoryImporter;
 use App\Services\Inventory\InventoryLedger;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 afterEach(function () {
     Storage::disk('local')->deleteDirectory('imports/test');
@@ -63,11 +63,11 @@ beforeEach(function () {
         'sku' => 'SKU-0001',
     ]);
 
-    $this->importer = new SalesHistoryImporter(new InventoryLedger());
+    $this->importer = new SalesHistoryImporter(new InventoryLedger);
 });
 
 test('a clean file imports every row', function () {
-    $path = makeCsv(<<<CSV
+    $path = makeCsv(<<<'CSV'
     sku,date,quantity
     SKU-0001,2026-01-15,10
     SKU-0001,2026-01-16,5
@@ -85,7 +85,7 @@ test('a clean file imports every row', function () {
 });
 
 test('sales are recorded as negative movements', function () {
-    $path = makeCsv(<<<CSV
+    $path = makeCsv(<<<'CSV'
     sku,date,quantity
     SKU-0001,2026-01-15,10
     CSV);
@@ -99,7 +99,7 @@ test('sales are recorded as negative movements', function () {
 });
 
 test('balances are rebuilt after import', function () {
-    $path = makeCsv(<<<CSV
+    $path = makeCsv(<<<'CSV'
     sku,date,quantity
     SKU-0001,2026-01-15,10
     SKU-0001,2026-01-16,15
@@ -111,7 +111,7 @@ test('balances are rebuilt after import', function () {
 });
 
 test('an unknown sku fails its row without stopping the import', function () {
-    $path = makeCsv(<<<CSV
+    $path = makeCsv(<<<'CSV'
     sku,date,quantity
     SKU-0001,2026-01-15,10
     SKU-9999,2026-01-15,5
@@ -133,7 +133,7 @@ test('an unknown sku fails its row without stopping the import', function () {
 });
 
 test('an unparseable date is reported', function () {
-    $path = makeCsv(<<<CSV
+    $path = makeCsv(<<<'CSV'
     sku,date,quantity
     SKU-0001,not-a-date,10
     CSV);
@@ -162,7 +162,7 @@ test('a future date is rejected', function () {
 });
 
 test('a non-numeric quantity is rejected', function () {
-    $path = makeCsv(<<<CSV
+    $path = makeCsv(<<<'CSV'
     sku,date,quantity
     SKU-0001,2026-01-15,many
     CSV);
@@ -176,7 +176,7 @@ test('a non-numeric quantity is rejected', function () {
 });
 
 test('re-uploading the same file skips the duplicate rows', function () {
-    $csv = <<<CSV
+    $csv = <<<'CSV'
     sku,date,quantity,reference
     SKU-0001,2026-01-15,10,INV-001
     SKU-0001,2026-01-16,5,INV-002
@@ -193,7 +193,7 @@ test('re-uploading the same file skips the duplicate rows', function () {
 });
 
 test('headers are matched case-insensitively', function () {
-    $path = makeCsv(<<<CSV
+    $path = makeCsv(<<<'CSV'
     SKU,Date,Quantity
     SKU-0001,2026-01-15,10
     CSV);
@@ -211,7 +211,7 @@ test('a warehouse code routes rows to that warehouse', function () {
         'code' => 'WH-02',
     ]);
 
-    $path = makeCsv(<<<CSV
+    $path = makeCsv(<<<'CSV'
     sku,date,quantity,warehouse_code
     SKU-0001,2026-01-15,10,WH-02
     SKU-0001,2026-01-16,5,WH-01
@@ -224,7 +224,7 @@ test('a warehouse code routes rows to that warehouse', function () {
 });
 
 test('rows fall back to the default warehouse', function () {
-    $path = makeCsv(<<<CSV
+    $path = makeCsv(<<<'CSV'
     sku,date,quantity
     SKU-0001,2026-01-15,10
     CSV);
@@ -242,7 +242,7 @@ test('an import cannot reach another organization products', function () {
         'sku' => 'SKU-FOREIGN',
     ]);
 
-    $path = makeCsv(<<<CSV
+    $path = makeCsv(<<<'CSV'
     sku,date,quantity
     SKU-FOREIGN,2026-01-15,10
     CSV);
@@ -256,7 +256,7 @@ test('an import cannot reach another organization products', function () {
 });
 
 test('every imported row carries the batch reference', function () {
-    $path = makeCsv(<<<CSV
+    $path = makeCsv(<<<'CSV'
     sku,date,quantity
     SKU-0001,2026-01-15,10
     SKU-0001,2026-01-16,5

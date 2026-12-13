@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 
 class SupplierProduct extends Pivot

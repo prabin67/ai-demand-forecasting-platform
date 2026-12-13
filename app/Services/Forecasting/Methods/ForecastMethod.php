@@ -13,7 +13,7 @@ interface ForecastMethod
 
     /**
      * @param  array<int, float>  $history  oldest first
-     * @return array<int, float>  one value per future period
+     * @return array<int, float> one value per future period
      */
     public function forecast(array $history, int $horizon): array;
 }

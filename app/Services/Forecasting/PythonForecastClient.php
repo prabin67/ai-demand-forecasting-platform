@@ -55,7 +55,7 @@ class PythonForecastClient
         $values = array_map('floatval', (array) $response->json('forecast', []));
 
         if (count($values) !== $horizon) {
-            throw new RuntimeException("Forecasting service returned ".count($values)." periods, expected {$horizon}.");
+            throw new RuntimeException('Forecasting service returned '.count($values)." periods, expected {$horizon}.");
         }
 
         return $values;

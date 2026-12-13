@@ -63,7 +63,7 @@ class ReorderRecommendation extends Model
         return $this->belongsTo(User::class, 'decided_by');
     }
 
-        public function purchaseOrder(): HasOne
+    public function purchaseOrder(): HasOne
     {
         return $this->hasOne(PurchaseOrder::class, 'reorder_recommendation_id');
     }

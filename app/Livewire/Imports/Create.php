@@ -8,6 +8,7 @@ use App\Jobs\ProcessImportRun;
 use App\Models\ImportRun;
 use App\Models\Product;
 use App\Models\Warehouse;
+use App\Services\Audit\AuditLogger;
 use App\Services\Import\CsvReader;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -15,12 +16,11 @@ use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Livewire\WithFileUploads;
-use App\Services\Audit\AuditLogger;
 
 #[Layout('layouts.app')]
 class Create extends Component
 {
-    use WithFileUploads, AuthorizesRequests;
+    use AuthorizesRequests, WithFileUploads;
 
     public $file;
 
@@ -102,7 +102,7 @@ class Create extends Component
         $this->redirectRoute('imports.index', navigate: true);
     }
 
-       public function render(): View
+    public function render(): View
     {
         return view('livewire.imports.create', [
             'productCount' => Product::count(),

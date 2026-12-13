@@ -18,11 +18,17 @@ class Form extends Component
     public ?Product $product = null;
 
     public string $sku = '';
+
     public string $name = '';
+
     public string $description = '';
+
     public ?string $category_id = null;
+
     public string $unit_of_measure = 'unit';
+
     public ?string $unit_cost = null;
+
     public bool $is_active = true;
 
     public function mount(?Product $product = null): void
@@ -80,7 +86,7 @@ class Form extends Component
 
         $validated = $this->validate();
 
-        $product = $this->product ?? new Product();
+        $product = $this->product ?? new Product;
 
         $product->fill([
             'sku' => $validated['sku'],

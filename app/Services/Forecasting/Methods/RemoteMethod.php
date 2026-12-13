@@ -27,8 +27,7 @@ class RemoteMethod implements ForecastMethod
         private readonly string $name,
         private readonly int $minimum,
         private readonly PythonForecastClient $client,
-    ) {
-    }
+    ) {}
 
     public function name(): string
     {

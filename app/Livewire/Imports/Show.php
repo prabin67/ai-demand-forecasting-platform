@@ -12,7 +12,7 @@ use Livewire\WithPagination;
 #[Layout('layouts.app')]
 class Show extends Component
 {
-    use WithPagination, AuthorizesRequests;
+    use AuthorizesRequests, WithPagination;
 
     public ImportRun $importRun;
 

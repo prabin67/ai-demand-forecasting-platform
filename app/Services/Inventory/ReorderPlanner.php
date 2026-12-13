@@ -18,7 +18,7 @@ class ReorderPlanner
      * Compute a recommendation for every product in a completed forecast run.
      * Recommendations a person has already approved or rejected are kept.
      *
-     * @return array<string, int>  products per risk level
+     * @return array<string, int> products per risk level
      */
     public function generate(ForecastRun $run): array
     {
@@ -118,7 +118,7 @@ class ReorderPlanner
                 $onOrder = (float) ($level?->on_order ?? 0);
                 $position = $onHand - $reserved + $onOrder;
 
-                                $calc = ReorderCalculator::calculate(
+                $calc = ReorderCalculator::calculate(
                     weekly: $weekly,
                     weeklyStd: (float) $item->demand_std,
                     position: $position,

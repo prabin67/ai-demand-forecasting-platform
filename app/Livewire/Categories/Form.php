@@ -17,6 +17,7 @@ class Form extends Component
     public ?Category $category = null;
 
     public string $name = '';
+
     public string $slug = '';
 
     /**
@@ -78,7 +79,7 @@ class Form extends Component
 
         $validated = $this->validate();
 
-        $category = $this->category ?? new Category();
+        $category = $this->category ?? new Category;
 
         $category->fill($validated);
         $category->save();

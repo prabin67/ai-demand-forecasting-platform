@@ -5,13 +5,13 @@ namespace App\Livewire\Suppliers;
 use App\Models\Product;
 use App\Models\Supplier;
 use App\Models\SupplierProduct;
+use App\Services\Audit\AuditLogger;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
-use App\Services\Audit\AuditLogger;
 
 #[Layout('layouts.app')]
 class Products extends Component
@@ -26,13 +26,21 @@ class Products extends Component
 
     // Strings, so a cleared input never throws. Validation does the checking.
     public string $productId = '';
+
     public string $supplierSku = '';
+
     public string $unitCost = '';
+
     public string $leadTimeDays = '7';
+
     public string $leadTimeStdDevDays = '';
+
     public string $minimumOrderQuantity = '1';
+
     public string $orderMultiple = '';
+
     public bool $isPreferred = false;
+
     public bool $isActive = true;
 
     public ?string $notice = null;
@@ -144,7 +152,7 @@ class Products extends Component
         $data = $this->validate();
 
         DB::transaction(function () use ($supplier, $link, $data) {
-            $link ??= new SupplierProduct();
+            $link ??= new SupplierProduct;
 
             $link->organization_id = $supplier->organization_id;
             $link->supplier_id = $supplier->id;
@@ -163,7 +171,7 @@ class Products extends Component
                 'is_active' => $data['isActive'],
             ]);
 
-                        $isNew = ! $link->exists;
+            $isNew = ! $link->exists;
 
             // Old and new value of every field that changed.
             $changes = collect($link->getDirty())

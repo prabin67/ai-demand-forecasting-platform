@@ -18,10 +18,15 @@ class Form extends Component
     public ?Warehouse $warehouse = null;
 
     public string $code = '';
+
     public string $name = '';
+
     public string $city = '';
+
     public string $address = '';
+
     public bool $is_default = false;
+
     public bool $is_active = true;
 
     public function mount(?Warehouse $warehouse = null): void
@@ -94,7 +99,7 @@ class Form extends Component
         }
 
         DB::transaction(function () use ($data, $isDefault) {
-            $warehouse = $this->warehouse ?? new Warehouse();
+            $warehouse = $this->warehouse ?? new Warehouse;
 
             $warehouse->fill([
                 'code' => trim($data['code']),

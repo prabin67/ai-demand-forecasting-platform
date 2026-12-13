@@ -22,6 +22,7 @@ class Organization extends Model
     {
         return $this->hasMany(Category::class);
     }
+
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);

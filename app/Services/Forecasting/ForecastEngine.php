@@ -6,13 +6,13 @@ use App\Enums\ForecastRunStatus;
 use App\Models\ForecastRun;
 use App\Services\Forecasting\Methods\ExponentialSmoothingMethod;
 use App\Services\Forecasting\Methods\ForecastMethod;
+use App\Services\Forecasting\Methods\MethodUnavailable;
 use App\Services\Forecasting\Methods\MovingAverageMethod;
 use App\Services\Forecasting\Methods\NaiveMethod;
+use App\Services\Forecasting\Methods\RemoteMethod;
 use App\Services\Forecasting\Methods\SeasonalNaiveMethod;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
-use App\Services\Forecasting\Methods\MethodUnavailable;
-use App\Services\Forecasting\Methods\RemoteMethod;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -24,7 +24,7 @@ class ForecastEngine
     /** z-score for an 80% prediction interval. */
     private const Z_80 = 1.2816;
 
-        /** @var array<ForecastMethod>|null */
+    /** @var array<ForecastMethod>|null */
     private ?array $resolved = null;
 
     private string $pythonStatus = 'disabled';
@@ -32,8 +32,7 @@ class ForecastEngine
     public function __construct(
         private readonly DemandSeriesBuilder $builder,
         private readonly PythonForecastClient $python,
-    ) {
-    }
+    ) {}
 
     /**
      * Simplest first: on a tie, the simpler method wins.
@@ -48,9 +47,9 @@ class ForecastEngine
         }
 
         $methods = [
-            new NaiveMethod(),
+            new NaiveMethod,
             new MovingAverageMethod(4),
-            new ExponentialSmoothingMethod(),
+            new ExponentialSmoothingMethod,
             new SeasonalNaiveMethod(52),
         ];
 
@@ -97,17 +96,16 @@ class ForecastEngine
         }
     }
 
-    
     private function process(ForecastRun $run, ?CarbonImmutable $asOf): void
     {
-                // Decide the method list once per run, so one run never mixes two lists.
+        // Decide the method list once per run, so one run never mixes two lists.
         $this->resolved = null;
         $this->methods();
         $series = $this->builder->build($run->organization_id, $asOf);
 
         $holdout = $run->holdout_periods;
         $horizon = $run->horizon_periods;
-         // Selection window + test window + enough training before them.
+        // Selection window + test window + enough training before them.
         $minHistory = 2 * $holdout + self::MIN_TRAIN_PERIODS;
 
         $productRows = [];
@@ -140,7 +138,7 @@ class ForecastEngine
             /** @var ForecastMethod $method */
             $method = $selection['method'];
 
-                       try {
+            try {
                 $forecast = $method->forecast($values, $horizon);
             } catch (MethodUnavailable) {
                 $skipped++;
@@ -226,7 +224,7 @@ class ForecastEngine
         ]);
     }
 
-        /**
+    /**
      * Choose a method on one window, then score the winner on a later window
      * that played no part in the choice.
      *
@@ -254,7 +252,7 @@ class ForecastEngine
                 continue;
             }
 
-                        try {
+            try {
                 $predicted = $method->forecast($selectTrain, $holdout);
             } catch (MethodUnavailable) {
                 continue;
@@ -280,7 +278,7 @@ class ForecastEngine
         }
 
         // Honest accuracy: the winner against weeks it was not chosen on.
-               try {
+        try {
             $predicted = $winner->forecast($testTrain, $holdout);
         } catch (MethodUnavailable) {
             return null;

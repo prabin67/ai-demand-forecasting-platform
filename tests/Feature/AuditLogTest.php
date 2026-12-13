@@ -19,6 +19,7 @@ use App\Models\SupplierProduct;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\Audit\AuditLogger;
+use App\Services\Purchasing\PurchaseOrderException;
 use App\Services\Purchasing\PurchaseOrderService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Queue;
@@ -156,7 +157,7 @@ test('a refused purchase order step leaves no entry', function () {
 
     $po = $service->createFromRecommendation($rec);
 
-    expect(fn () => $service->receive($po))->toThrow(App\Services\Purchasing\PurchaseOrderException::class)
+    expect(fn () => $service->receive($po))->toThrow(PurchaseOrderException::class)
         ->and(AuditLog::withoutGlobalScopes()->where('event', 'purchase_order.received')->count())->toBe(0);
 });
 

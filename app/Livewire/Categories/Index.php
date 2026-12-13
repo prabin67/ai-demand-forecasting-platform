@@ -22,7 +22,7 @@ class Index extends Component
         $this->authorize('categories.manage');
     }
 
-        public function delete(int $categoryId): void
+    public function delete(int $categoryId): void
     {
         $this->authorize('categories.manage');
 
@@ -33,7 +33,7 @@ class Index extends Component
         $category->delete();
 
         session()->flash('status', $productCount > 0
-            ? "Category deleted. {$productCount} ".str('product')->plural($productCount)." now have no category."
+            ? "Category deleted. {$productCount} ".str('product')->plural($productCount).' now have no category.'
             : 'Category deleted.');
     }
 
