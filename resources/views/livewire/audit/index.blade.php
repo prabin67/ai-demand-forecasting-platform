@@ -58,7 +58,24 @@
                                         </p>
                                     @endforeach
                                 @else
-                                    <pre class="whitespace-pre-wrap">{{ json_encode($log->properties, JSON_PRETTY_PRINT) }}</pre>
+                                    <dl class="grid gap-x-6 gap-y-1 sm:grid-cols-[max-content_1fr]">
+                                        @foreach ($log->properties as $key => $value)
+                                            <dt class="text-zinc-500">{{ str($key)->replace('_', ' ')->ucfirst() }}</dt>
+                                            <dd>
+                                                @if (is_array($value))
+                                                    {{ json_encode($value) }}
+                                                @elseif ($value === null || $value === '')
+                                                    not set
+                                                @elseif (is_bool($value))
+                                                    {{ $value ? 'yes' : 'no' }}
+                                                @elseif (is_string($value) && preg_match('/^-?\d+\.\d+$/', $value))
+                                                    {{ App\Support\Quantity::format($value) }}
+                                                @else
+                                                    {{ $value }}
+                                                @endif
+                                            </dd>
+                                        @endforeach
+                                    </dl>
                                 @endif
                             </td>
                         </tr>
