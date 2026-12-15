@@ -6,11 +6,28 @@ from pydantic import BaseModel, Field
 
 from app.methods import METHODS, Unavailable
 
+
+def _require_configuration() -> None:
+    """Refuse to start without a token, unless explicitly running unprotected for local development."""
+    if os.environ.get("FORECAST_SERVICE_TOKEN"):
+        return
+
+    if os.environ.get("FORECAST_SERVICE_ALLOW_NO_TOKEN") == "true":
+        return
+
+    raise RuntimeError(
+        "FORECAST_SERVICE_TOKEN is not set. Set it, or set "
+        "FORECAST_SERVICE_ALLOW_NO_TOKEN=true for local development only."
+    )
+
+
+_require_configuration()
+
 app = FastAPI(title="ForeSight forecasting service")
 
 
 def check_token(x_service_token: str | None = Header(default=None)) -> None:
-    """If FORECAST_SERVICE_TOKEN is set, every request must carry it."""
+    """Every request must carry the token when one is configured."""
     expected = os.environ.get("FORECAST_SERVICE_TOKEN")
 
     if expected and not hmac.compare_digest(x_service_token or "", expected):

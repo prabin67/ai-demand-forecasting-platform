@@ -59,7 +59,13 @@ Three terminals:
 - The application's database user must not have UPDATE or DELETE on `audit_logs`:
   `REVOKE UPDATE, DELETE ON audit_logs FROM <app_user>;`
 - Run the queue worker under a process supervisor.
-- Keep the Python service on 127.0.0.1 and set `FORECAST_PYTHON_TOKEN` on both sides.
+- Forecasting service, from `forecasting-service` with its venv active. It refuses to start without a token:
+  ```
+  $env:FORECAST_SERVICE_TOKEN = "<secret>"
+  uvicorn app.main:app --host 127.0.0.1 --port 8001
+  ```
+  Put the same secret in Laravel's `.env` as `FORECAST_PYTHON_TOKEN`, and set `FORECAST_PYTHON_ENABLED=true`.
+  For local development only, `FORECAST_SERVICE_ALLOW_NO_TOKEN=true` allows it to start unprotected.
 - Never put `ANTHROPIC_API_KEY` anywhere except `.env`.
 - Back up PostgreSQL, including `storage/app/private` (uploaded files).
 - `php artisan demo:reset` refuses to run when `APP_ENV=production`.

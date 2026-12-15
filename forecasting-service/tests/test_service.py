@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.methods import Unavailable, arima_fourier, holt_damped, holt_winters
+from app import main
 
 client = TestClient(app)
 
@@ -72,4 +73,18 @@ def test_token_is_enforced_when_configured(monkeypatch):
     monkeypatch.setenv("FORECAST_SERVICE_TOKEN", "secret")
 
     assert client.get("/health").status_code == 401
+    assert client.get("/health", headers={"X-Service-Token": "secret"}).status_code == 200
+
+def test_service_refuses_to_start_without_a_token(monkeypatch):
+    monkeypatch.delenv("FORECAST_SERVICE_TOKEN", raising=False)
+    monkeypatch.delenv("FORECAST_SERVICE_ALLOW_NO_TOKEN", raising=False)
+
+    with pytest.raises(RuntimeError):
+        main._require_configuration()
+
+
+def test_a_wrong_token_is_rejected_and_the_right_one_accepted(monkeypatch):
+    monkeypatch.setenv("FORECAST_SERVICE_TOKEN", "secret")
+
+    assert client.get("/health", headers={"X-Service-Token": "wrong"}).status_code == 401
     assert client.get("/health", headers={"X-Service-Token": "secret"}).status_code == 200
