@@ -16,6 +16,7 @@ use App\Models\SupplierProduct;
 use App\Models\Warehouse;
 use App\Services\Forecasting\ForecastEngine;
 use App\Services\Inventory\ReorderPlanner;
+use App\Services\Purchasing\PurchaseOrderService;
 
 function planSales(Organization $org, Warehouse $warehouse, Product $product, callable $quantity, int $weeks = 40): void
 {
@@ -240,3 +241,24 @@ test('an unfinished forecast run is refused', function () {
 
     $this->planner->generate($run);
 })->throws(InvalidArgumentException::class);
+
+test('an approved draft order counts as stock on its way', function () {
+    planStock($this->org, $this->warehouse, $this->product, 10);
+    planSource($this->org, $this->product);
+
+    $first = planRun($this->org);
+    $this->planner->generate($first);
+
+    $rec = ReorderRecommendation::where('forecast_run_id', $first->id)->first();
+    expect($rec->recommended_quantity)->toBeGreaterThan(0.0);
+
+    app(PurchaseOrderService::class)->createFromRecommendation($rec);
+
+    $second = planRun($this->org);
+    $this->planner->generate($second);
+
+    $again = ReorderRecommendation::where('forecast_run_id', $second->id)->first();
+
+    expect($again->on_order)->toEqualWithDelta(50.0, 0.01)
+        ->and($again->recommended_quantity)->toEqualWithDelta(0.0, 0.01);
+});

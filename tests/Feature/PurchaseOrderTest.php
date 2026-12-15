@@ -335,3 +335,26 @@ test('roles:sync gives existing default roles a new permission', function () {
 
     expect($planner->fresh()->load('permissions')->hasPermission(PermissionEnum::PurchaseOrdersView))->toBeTrue();
 });
+
+test('a product that already has an open order does not get a second one', function () {
+    [$rec] = poFixture($this->org);
+    $first = $this->service->createFromRecommendation($rec);
+
+    $run = new ForecastRun([
+        'status' => ForecastRunStatus::Completed,
+        'granularity' => 'weekly',
+        'horizon_periods' => 12,
+        'holdout_periods' => 8,
+    ]);
+    $run->organization_id = $this->org->id;
+    $run->save();
+
+    $again = $rec->replicate();
+    $again->forecast_run_id = $run->id;
+    $again->save();
+
+    $result = $this->service->createFromRecommendation($again);
+
+    expect($result->id)->toBe($first->id)
+        ->and(PurchaseOrder::withoutGlobalScopes()->count())->toBe(1);
+});

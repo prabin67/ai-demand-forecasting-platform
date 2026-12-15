@@ -149,6 +149,7 @@ class Index extends Component
 
         $this->notice = match (true) {
             $decision === RecommendationStatus::Rejected => 'Recommendation rejected.',
+            $order !== null && $order->reorder_recommendation_id !== $recommendation->id => "Approved. {$order->po_number} already covers this product, so no new order was created.",
             $order !== null => "Approved. Draft purchase order {$order->po_number} created.",
             default => 'Approved. No purchase order was created because no supplier is linked to this product.',
         };

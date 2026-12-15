@@ -59,6 +59,16 @@ class ReorderPlanner
                 ->get()
                 ->keyBy('product_id');
 
+            // Approved drafts are supply on its way, even before the order is marked as sent.
+            // Sent orders are already in the balance's on-order quantity, so only drafts are added here.
+            $drafted = DB::table('purchase_order_items as i')
+                ->join('purchase_orders as p', 'p.id', '=', 'i.purchase_order_id')
+                ->where('p.organization_id', $orgId)
+                ->where('p.status', 'draft')
+                ->groupBy('i.product_id')
+                ->selectRaw('i.product_id, SUM(i.quantity) as quantity')
+                ->pluck('quantity', 'product_id');
+
             // Preferred supplier first, then fastest, then cheapest.
             $sourcing = DB::table('supplier_products as sp')
                 ->join('suppliers as s', 's.id', '=', 'sp.supplier_id')
@@ -115,7 +125,7 @@ class ReorderPlanner
 
                 $onHand = (float) ($level?->on_hand ?? 0);
                 $reserved = (float) ($level?->reserved ?? 0);
-                $onOrder = (float) ($level?->on_order ?? 0);
+                $onOrder = (float) ($level?->on_order ?? 0) + (float) $drafted->get($productId, 0);
                 $position = $onHand - $reserved + $onOrder;
 
                 $calc = ReorderCalculator::calculate(

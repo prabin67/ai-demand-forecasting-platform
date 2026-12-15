@@ -35,6 +35,17 @@ class PurchaseOrderService
         if ($existing !== null) {
             return $existing;
         }
+        // A product with an order already open (draft or sent) is not ordered a second time.
+        $openOrderId = DB::table('purchase_order_items as i')
+            ->join('purchase_orders as p', 'p.id', '=', 'i.purchase_order_id')
+            ->where('p.organization_id', $rec->organization_id)
+            ->whereIn('p.status', ['draft', 'sent'])
+            ->where('i.product_id', $rec->product_id)
+            ->value('p.id');
+
+        if ($openOrderId !== null) {
+            return PurchaseOrder::withoutGlobalScopes()->find($openOrderId);
+        }
 
         return DB::transaction(function () use ($rec, $userId) {
             $product = Product::withoutGlobalScopes()->findOrFail($rec->product_id);
