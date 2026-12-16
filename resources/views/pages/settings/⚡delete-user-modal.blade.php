@@ -1,8 +1,10 @@
 <?php
 
 use App\Concerns\PasswordValidationRules;
+use App\Exceptions\LastOwnerException;
 use App\Livewire\Actions\Logout;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 
 new class extends Component {
@@ -19,12 +21,23 @@ new class extends Component {
             'password' => $this->currentPasswordRules(),
         ]);
 
-        tap(Auth::user(), $logout(...))->delete();
+        $user = Auth::user();
+
+        try {
+            // Deleted while still signed in, so the audit entry knows who did it.
+            DB::transaction(fn () => $user->delete());
+        } catch (LastOwnerException $e) {
+            $this->addError('password', $e->getMessage());
+
+            return;
+        }
+        $user->setRememberToken('');
+
+        $logout();
 
         $this->redirect('/', navigate: true);
     }
 }; ?>
-
 <flux:modal name="confirm-user-deletion" :show="$errors->isNotEmpty()" focusable class="max-w-lg">
     <form method="POST" wire:submit="deleteUser" class="space-y-6">
         <div>

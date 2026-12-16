@@ -4,6 +4,8 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Enums\Permission as PermissionEnum;
+use App\Exceptions\LastOwnerException;
+use App\Services\Audit\AuditLogger;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -56,6 +58,52 @@ class User extends Authenticatable implements PasskeyUser
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (User $user) {
+            if ($user->isLastOwner()) {
+                throw new LastOwnerException;
+            }
+
+            // Recorded before the row goes. The description carries the email, because the user link is cleared on delete.
+            if ($user->organization_id !== null) {
+                AuditLogger::record(
+                    'access.account_deleted',
+                    "Deleted the account of {$user->email}",
+                    null,
+                    ['role' => $user->role?->name],
+                    $user->organization_id,
+                );
+            }
+        });
+    }
+
+    /**
+     * Whether this user is the only person holding the Owner role in their organization.
+     */
+    public function isLastOwner(): bool
+    {
+        if ($this->organization_id === null || $this->role_id === null) {
+            return false;
+        }
+
+        $ownerRoleId = Role::withoutGlobalScopes()
+            ->where('organization_id', $this->organization_id)
+            ->where('slug', 'owner')
+            ->where('is_system', true)
+            ->value('id');
+
+        if ($ownerRoleId === null || $this->role_id !== $ownerRoleId) {
+            return false;
+        }
+
+        return ! static::query()
+            ->where('organization_id', $this->organization_id)
+            ->where('role_id', $ownerRoleId)
+            ->whereKeyNot($this->getKey())
+            ->exists();
     }
 
     /**
