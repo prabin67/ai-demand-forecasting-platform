@@ -28,6 +28,7 @@ enum Permission: string
     // Replenishment
     case ReorderView = 'reorder.view';
     case ReorderApprove = 'reorder.approve';
+    case ReorderExplain = 'reorder.explain';
     // Purchasing
     case PurchaseOrdersView = 'purchasing.view';
     case PurchaseOrdersManage = 'purchasing.manage';
@@ -45,7 +46,7 @@ enum Permission: string
             self::InventoryView, self::InventoryAdjust, self::WarehousesManage => 'Inventory',
             self::DataImport => 'Data',
             self::ForecastsView, self::ForecastsRun => 'Forecasting',
-            self::ReorderView, self::ReorderApprove => 'Replenishment',
+            self::ReorderView, self::ReorderApprove, self::ReorderExplain => 'Replenishment',
             self::UsersManage, self::RolesManage, self::AuditView => 'Administration',
             self::PurchaseOrdersView, self::PurchaseOrdersManage => 'Purchasing',
         };
@@ -67,6 +68,7 @@ enum Permission: string
             self::ForecastsRun => 'Run forecasts',
             self::ReorderView => 'View reorder recommendations',
             self::ReorderApprove => 'Approve reorder recommendations',
+            self::ReorderExplain => 'Generate AI explanations',
             self::UsersManage => 'Manage users',
             self::RolesManage => 'Manage roles and permissions',
             self::AuditView => 'View audit logs',

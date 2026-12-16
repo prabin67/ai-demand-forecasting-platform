@@ -36,6 +36,7 @@ class ProvisionsOrganization
                     Permission::ForecastsView,
                     Permission::ForecastsRun,
                     Permission::ReorderView,
+                    Permission::ReorderExplain,
                     Permission::PurchaseOrdersView,
                 ],
             ],

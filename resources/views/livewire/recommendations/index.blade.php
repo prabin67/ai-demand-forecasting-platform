@@ -204,14 +204,16 @@
                                 <div class="mt-4 flex flex-wrap gap-2">
                                     <flux:button size="sm" :href="route('recommendations.what-if', $rec->id)" wire:navigate>What if</flux:button>
 
-                                    <flux:button
-                                        size="sm"
-                                        wire:click="explain({{ $rec->id }})"
-                                        wire:loading.attr="disabled"
-                                        wire:target="explain({{ $rec->id }})"
-                                    >
-                                        {{ $rec->explanation ? 'Re-explain' : 'Explain' }}
-                                    </flux:button>
+                                    @can('reorder.explain')
+                                        <flux:button
+                                            size="sm"
+                                            wire:click="explain({{ $rec->id }})"
+                                            wire:loading.attr="disabled"
+                                            wire:target="explain({{ $rec->id }})"
+                                        >
+                                            {{ $rec->explanation ? 'Re-explain' : 'Explain' }}
+                                        </flux:button>
+                                    @endcan
 
                                     @can('forecasts.view')
                                         <flux:button size="sm" variant="ghost" :href="route('forecasts.product', $rec->product_id)" wire:navigate>

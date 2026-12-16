@@ -194,3 +194,11 @@ test('deleting an organization keeps its users but detaches them from the organi
         ->and($user->organization_id)->toBeNull()
         ->and($user->role_id)->toBeNull();
 });
+
+test('only the owner and the planner can generate explanations by default', function () {
+    $roles = ProvisionsOrganization::defaultRoles();
+
+    expect($roles['owner']['permissions'])->toContain(PermissionEnum::ReorderExplain)
+        ->and($roles['planner']['permissions'])->toContain(PermissionEnum::ReorderExplain)
+        ->and($roles['viewer']['permissions'])->not->toContain(PermissionEnum::ReorderExplain);
+});

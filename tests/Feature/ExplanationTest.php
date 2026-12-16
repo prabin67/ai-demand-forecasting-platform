@@ -157,18 +157,39 @@ describe('on the screen', function () {
     beforeEach(function () {
         $this->seed(PermissionSeeder::class);
 
+        // Can view and generate explanations, like a Planner.
+        $planner = Role::factory()->create(['organization_id' => $this->org->id]);
+        $planner->syncPermissions([PermissionEnum::ReorderView, PermissionEnum::ReorderExplain]);
+
+        $this->user = User::factory()->create(['organization_id' => $this->org->id, 'role_id' => $planner->id]);
+
+        // Can only read, like a Viewer.
         $viewer = Role::factory()->create(['organization_id' => $this->org->id]);
         $viewer->syncPermissions([PermissionEnum::ReorderView]);
 
-        $this->user = User::factory()->create(['organization_id' => $this->org->id, 'role_id' => $viewer->id]);
+        $this->viewer = User::factory()->create(['organization_id' => $this->org->id, 'role_id' => $viewer->id]);
 
         config(['explanations.enabled' => false]);
     });
 
-    test('a user who can view recommendations can request an explanation', function () {
+    test('a user who can view and explain can request an explanation', function () {
         Livewire::actingAs($this->user)->test(Index::class)->call('explain', $this->rec->id);
 
         expect($this->rec->fresh()->explanation)->not->toBeNull();
+    });
+
+    test('a user who can only view recommendations cannot request an explanation', function () {
+        // With the service switched on, so any attempt would reach the paid API.
+        config(['explanations.enabled' => true]);
+        Http::fake();
+
+        Livewire::actingAs($this->viewer)
+            ->test(Index::class)
+            ->call('explain', $this->rec->id)
+            ->assertForbidden();
+
+        Http::assertNothingSent();
+        expect($this->rec->fresh()->explanation)->toBeNull();
     });
 
     test('a user without reorder view cannot', function () {

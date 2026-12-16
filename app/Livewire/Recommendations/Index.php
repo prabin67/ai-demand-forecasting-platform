@@ -77,7 +77,7 @@ class Index extends Component
 
     public function explain(int $id, ExplanationService $explanations): void
     {
-        $this->authorize('reorder.view');
+        $this->authorize('reorder.explain');
 
         $this->notice = null;
 
