@@ -28,7 +28,7 @@ function makeCsv(string $contents): string
     return $path;
 }
 
-function makeRun(Organization $organization, User $user, string $path): ImportRun
+function makeRun(Organization $organization, User $user, string $path, string $dateFormat = 'iso'): ImportRun
 {
     $run = new ImportRun([
         'type' => ImportType::SalesHistory,
@@ -39,6 +39,7 @@ function makeRun(Organization $organization, User $user, string $path): ImportRu
         'batch_reference' => (string) Str::uuid(),
     ]);
 
+    $run->date_format = $dateFormat;
     $run->organization_id = $organization->id;
     $run->user_id = $user->id;
     $run->save();
@@ -301,4 +302,63 @@ test('a returned row is recognised as a duplicate when the file is uploaded agai
 
     expect($second->fresh()->skipped_rows)->toBe(1)
         ->and(InventoryTransaction::count())->toBe(1);
+});
+test('the chosen format decides which day 03/04/2026 is', function () {
+    $csv = <<<'CSV'
+    sku,date,quantity
+    SKU-0001,03/04/2026,5
+    CSV;
+
+    $this->importer->import(makeRun($this->organization, $this->user, makeCsv($csv), 'dmy'));
+    $this->importer->import(makeRun($this->organization, $this->user, makeCsv($csv), 'mdy'));
+
+    $days = InventoryTransaction::orderBy('occurred_at')
+        ->pluck('occurred_at')
+        ->map(fn ($date) => $date->format('Y-m-d'))
+        ->all();
+
+    expect($days)->toBe(['2026-03-04', '2026-04-03']);
+});
+
+test('a date that does not match the chosen format is reported, not guessed', function () {
+    $path = makeCsv(<<<'CSV'
+    sku,date,quantity
+    SKU-0001,31/01/2026,5
+    CSV);
+
+    $run = makeRun($this->organization, $this->user, $path, 'mdy');
+
+    $this->importer->import($run);
+
+    expect($run->fresh()->failed_rows)->toBe(1)
+        ->and($run->fresh()->errors->first()->column)->toBe('date')
+        ->and(InventoryTransaction::count())->toBe(0);
+});
+
+test('a date that does not exist is reported', function () {
+    $path = makeCsv(<<<'CSV'
+    sku,date,quantity
+    SKU-0001,2026-02-30,5
+    CSV);
+
+    $run = makeRun($this->organization, $this->user, $path);
+
+    $this->importer->import($run);
+
+    expect($run->fresh()->failed_rows)->toBe(1)
+        ->and($run->fresh()->errors->first()->message)->toContain('not a real date');
+});
+
+test('dates without leading zeros are accepted', function () {
+    $path = makeCsv(<<<'CSV'
+    sku,date,quantity
+    SKU-0001,5/1/2026,5
+    CSV);
+
+    $run = makeRun($this->organization, $this->user, $path, 'dmy');
+
+    $this->importer->import($run);
+
+    expect($run->fresh()->imported_rows)->toBe(1)
+        ->and(InventoryTransaction::first()->occurred_at->format('Y-m-d'))->toBe('2026-01-05');
 });

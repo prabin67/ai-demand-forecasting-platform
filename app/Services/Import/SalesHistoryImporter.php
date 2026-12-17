@@ -2,6 +2,7 @@
 
 namespace App\Services\Import;
 
+use App\Enums\ImportDateFormat;
 use App\Enums\ImportStatus;
 use App\Enums\InventoryTransactionType;
 use App\Models\ImportError;
@@ -26,6 +27,8 @@ class SalesHistoryImporter
     private array $warehouseCache = [];
 
     private ?int $defaultWarehouseId = null;
+
+    private ImportDateFormat $dateFormat = ImportDateFormat::Iso;
 
     public function __construct(
         private readonly InventoryLedger $ledger,
@@ -56,6 +59,7 @@ class SalesHistoryImporter
         $reader = new CsvReader(Storage::disk('local')->path($run->stored_path));
 
         $this->primeCaches($run->organization_id);
+        $this->dateFormat = ImportDateFormat::tryFrom((string) $run->date_format) ?? ImportDateFormat::Iso;
 
         $imported = 0;
         $skipped = 0;
@@ -156,29 +160,34 @@ class SalesHistoryImporter
 
     private function parseDate(string $value): CarbonImmutable
     {
+        $value = trim($value);
+
         if ($value === '') {
             throw new RowException('Date is missing.', 'date');
         }
 
-        foreach (['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'Y/m/d', 'Y-m-d H:i:s'] as $format) {
-            try {
-                $parsed = CarbonImmutable::createFromFormat($format, $value);
-            } catch (Throwable) {
-                continue;
-            }
-
-            if ($parsed === false || $parsed->format($format) !== $value) {
-                continue;
-            }
-
-            if ($parsed->isFuture()) {
-                throw new RowException("Date \"{$value}\" is in the future.", 'date');
-            }
-
-            return $parsed->startOfDay();
+        if (! preg_match($this->dateFormat->pattern(), $value, $parts)) {
+            throw new RowException(
+                "Could not read the date \"{$value}\". This import expects dates like {$this->dateFormat->example()}.",
+                'date',
+            );
         }
 
-        throw new RowException("Could not read the date \"{$value}\".", 'date');
+        $year = (int) $parts['y'];
+        $month = (int) $parts['m'];
+        $day = (int) $parts['d'];
+
+        if (! checkdate($month, $day, $year)) {
+            throw new RowException("\"{$value}\" is not a real date.", 'date');
+        }
+
+        $date = CarbonImmutable::create($year, $month, $day, 0, 0, 0);
+
+        if ($date->isFuture()) {
+            throw new RowException("Date \"{$value}\" is in the future.", 'date');
+        }
+
+        return $date;
     }
 
     private function parseQuantity(string $value): float

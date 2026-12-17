@@ -18,10 +18,17 @@
     @endif
 
     <form wire:submit="save" class="space-y-6">
-                <flux:select wire:model.live="type" label="What are you importing?">
+        <flux:select wire:model.live="type" label="What are you importing?">
             @foreach ($typeOptions as $option)
                 <flux:select.option value="{{ $option['value'] }}">
                     {{ $option['label'] }}
+                </flux:select.option>
+            @endforeach
+        </flux:select>
+        <flux:select wire:model="dateFormat" label="How are dates written in your file?">
+            @foreach ($dateFormats as $option)
+                <flux:select.option value="{{ $option->value }}">
+                    {{ $option->label() }}
                 </flux:select.option>
             @endforeach
         </flux:select>
@@ -35,7 +42,7 @@
                 Optional: <span class="font-mono">{{ implode(', ', $importType->optionalColumns()) }}</span>
             </p>
             <p class="mt-2 text-xs text-zinc-500">
-                Dates as <span class="font-mono">2026-01-31</span> or day first, <span class="font-mono">31/01/2026</span>.
+                Choose the date format above. A date that does not match it is rejected, never guessed.
                 Include a <span class="font-mono">reference</span> column so repeated uploads can be detected.A negative quantity is recorded as a customer return.
             </p>
         </div>
@@ -64,13 +71,7 @@
         @endif
 
         <div class="flex items-center gap-3">
-                      <flux:button
-                type="submit"
-                variant="primary"
-                :disabled="$detectedHeaders === null || $missingColumns !== []"
-                wire:loading.attr="disabled"
-                wire:target="save,file"
-            >
+            <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="save">
                 Start import
             </flux:button>
 

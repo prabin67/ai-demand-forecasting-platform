@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Imports;
 
+use App\Enums\ImportDateFormat;
 use App\Enums\ImportStatus;
 use App\Enums\ImportType;
 use App\Jobs\ProcessImportRun;
@@ -13,6 +14,7 @@ use App\Services\Import\CsvReader;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -25,6 +27,8 @@ class Create extends Component
     public $file;
 
     public string $type = ImportType::SalesHistory->value;
+
+    public string $dateFormat = ImportDateFormat::Iso->value;
 
     /** @var array<string>|null */
     public ?array $detectedHeaders = null;
@@ -67,9 +71,10 @@ class Create extends Component
         $this->validate([
             'file' => ['required', 'file', 'mimes:csv,txt', 'max:51200'],
             'type' => ['required'],
+            'dateFormat' => ['required', Rule::enum(ImportDateFormat::class)],
         ]);
 
-        if ($this->missingColumns !== []) {
+        if ($this->detectedHeaders === null || $this->missingColumns !== []) {
             $this->addError('file', 'The file is missing required columns.');
 
             return;
@@ -85,14 +90,14 @@ class Create extends Component
             'file_size' => $this->file->getSize(),
             'batch_reference' => (string) Str::uuid(),
         ]);
-
+        $run->date_format = $this->dateFormat;
         $run->user_id = auth()->id();
         $run->save();
         AuditLogger::record(
             'import.started',
             "Started import of {$run->original_filename}",
             $run,
-            ['type' => $this->type, 'file_size' => $run->file_size],
+            ['type' => $this->type, 'date_format' => $this->dateFormat, 'file_size' => $run->file_size],
         );
 
         ProcessImportRun::dispatch($run->id);
@@ -107,6 +112,7 @@ class Create extends Component
         return view('livewire.imports.create', [
             'productCount' => Product::count(),
             'warehouseCount' => Warehouse::count(),
+            'dateFormats' => ImportDateFormat::cases(),
             'importType' => ImportType::from($this->type),
             'typeOptions' => collect(ImportType::cases())
                 ->filter(fn (ImportType $type) => $type === ImportType::SalesHistory)
