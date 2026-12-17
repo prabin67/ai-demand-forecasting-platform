@@ -133,13 +133,15 @@ class SalesHistoryImporter
         $occurredAt = $this->parseDate($row['date'] ?? '');
 
         $quantity = $this->parseQuantity($row['quantity'] ?? '');
+        // A negative quantity is a customer return: stock comes back and demand is netted down.
+        $isReturn = $quantity < 0;
 
         return [
             'organization_id' => $run->organization_id,
             'product_id' => $productId,
             'warehouse_id' => $warehouseId,
-            'type' => InventoryTransactionType::Sale->value,
-            'quantity_change' => -abs($quantity),
+            'type' => ($isReturn ? InventoryTransactionType::Return : InventoryTransactionType::Sale)->value,
+            'quantity_change' => $isReturn ? abs($quantity) : -abs($quantity),
             'unit_cost' => $this->parseOptionalDecimal($row['unit_price'] ?? null),
             'occurred_at' => $occurredAt,
             'reference_type' => 'import',
@@ -239,7 +241,7 @@ class SalesHistoryImporter
             ->where('product_id', $parsed['product_id'])
             ->where('warehouse_id', $parsed['warehouse_id'])
             ->where('occurred_at', $parsed['occurred_at'])
-            ->where('type', InventoryTransactionType::Sale->value)
+            ->where('type', $parsed['type'])
             ->when(
                 $parsed['notes'] !== null && $parsed['notes'] !== '',
                 fn ($q) => $q->where('notes', $parsed['notes']),

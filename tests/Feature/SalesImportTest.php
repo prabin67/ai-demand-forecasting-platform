@@ -268,3 +268,37 @@ test('every imported row carries the batch reference', function () {
 
     expect(InventoryTransaction::where('batch_reference', $run->batch_reference)->count())->toBe(2);
 });
+
+test('a negative quantity is a customer return, not a second sale', function () {
+    $path = makeCsv(<<<'CSV'
+    sku,date,quantity
+    SKU-0001,2026-01-15,10
+    SKU-0001,2026-01-16,-3
+    CSV);
+
+    $run = makeRun($this->organization, $this->user, $path);
+
+    $this->importer->import($run);
+
+    $return = InventoryTransaction::where('type', InventoryTransactionType::Return->value)->first();
+
+    expect($run->fresh()->imported_rows)->toBe(2)
+        ->and($return->quantity_change)->toBe('3.000')
+        ->and(InventoryTransaction::where('type', InventoryTransactionType::Sale->value)->count())->toBe(1)
+        ->and(InventoryBalance::first()->quantity_on_hand)->toBe('-7.000');
+});
+
+test('a returned row is recognised as a duplicate when the file is uploaded again', function () {
+    $csv = <<<'CSV'
+    sku,date,quantity,reference
+    SKU-0001,2026-01-15,-3,RET-001
+    CSV;
+
+    $this->importer->import(makeRun($this->organization, $this->user, makeCsv($csv)));
+
+    $second = makeRun($this->organization, $this->user, makeCsv($csv));
+    $this->importer->import($second);
+
+    expect($second->fresh()->skipped_rows)->toBe(1)
+        ->and(InventoryTransaction::count())->toBe(1);
+});

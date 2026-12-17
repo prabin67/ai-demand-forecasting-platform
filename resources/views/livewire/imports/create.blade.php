@@ -36,7 +36,7 @@
             </p>
             <p class="mt-2 text-xs text-zinc-500">
                 Dates as <span class="font-mono">2026-01-31</span> or day first, <span class="font-mono">31/01/2026</span>.
-                Include a <span class="font-mono">reference</span> column so repeated uploads can be detected.
+                Include a <span class="font-mono">reference</span> column so repeated uploads can be detected.A negative quantity is recorded as a customer return.
             </p>
         </div>
 
