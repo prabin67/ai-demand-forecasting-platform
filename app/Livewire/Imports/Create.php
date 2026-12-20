@@ -59,7 +59,7 @@ class Create extends Component
         }
 
         $this->missingColumns = array_values(array_diff(
-            ImportType::from($this->type)->requiredColumns(),
+            (ImportType::tryFrom($this->type) ?? ImportType::SalesHistory)->requiredColumns(),
             $this->detectedHeaders,
         ));
     }
@@ -70,7 +70,7 @@ class Create extends Component
 
         $this->validate([
             'file' => ['required', 'file', 'mimes:csv,txt', 'max:51200'],
-            'type' => ['required'],
+            'type' => ['required', Rule::enum(ImportType::class)->only([ImportType::SalesHistory])],
             'dateFormat' => ['required', Rule::enum(ImportDateFormat::class)],
         ]);
 
@@ -113,7 +113,7 @@ class Create extends Component
             'productCount' => Product::count(),
             'warehouseCount' => Warehouse::count(),
             'dateFormats' => ImportDateFormat::cases(),
-            'importType' => ImportType::from($this->type),
+            'importType' => ImportType::tryFrom($this->type) ?? ImportType::SalesHistory,
             'typeOptions' => collect(ImportType::cases())
                 ->filter(fn (ImportType $type) => $type === ImportType::SalesHistory)
                 ->map(fn (ImportType $type) => [
