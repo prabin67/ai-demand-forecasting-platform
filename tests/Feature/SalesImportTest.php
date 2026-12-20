@@ -362,3 +362,52 @@ test('dates without leading zeros are accepted', function () {
     expect($run->fresh()->imported_rows)->toBe(1)
         ->and(InventoryTransaction::first()->occurred_at->format('Y-m-d'))->toBe('2026-01-05');
 });
+
+test('the same reference twice in one file is imported once', function () {
+    $path = makeCsv(<<<'CSV'
+    sku,date,quantity,reference
+    SKU-0001,2026-01-15,10,INV-001
+    SKU-0001,2026-01-15,10,INV-001
+    CSV);
+
+    $run = makeRun($this->organization, $this->user, $path);
+
+    $this->importer->import($run);
+
+    expect($run->fresh()->imported_rows)->toBe(1)
+        ->and($run->fresh()->skipped_rows)->toBe(1)
+        ->and(InventoryTransaction::count())->toBe(1);
+});
+
+test('the same reference on another day or for another product is not a duplicate', function () {
+    Product::factory()->create(['organization_id' => $this->organization->id, 'sku' => 'SKU-0002']);
+
+    $path = makeCsv(<<<'CSV'
+    sku,date,quantity,reference
+    SKU-0001,2026-01-15,10,INV-001
+    SKU-0001,2026-01-16,10,INV-001
+    SKU-0002,2026-01-15,10,INV-001
+    CSV);
+
+    $run = makeRun($this->organization, $this->user, $path);
+
+    $this->importer->import($run);
+
+    expect($run->fresh()->imported_rows)->toBe(3)
+        ->and($run->fresh()->skipped_rows)->toBe(0);
+});
+
+test('identical rows without a reference are both real sales within one file', function () {
+    $path = makeCsv(<<<'CSV'
+    sku,date,quantity
+    SKU-0001,2026-01-15,5
+    SKU-0001,2026-01-15,5
+    CSV);
+
+    $run = makeRun($this->organization, $this->user, $path);
+
+    $this->importer->import($run);
+
+    expect($run->fresh()->imported_rows)->toBe(2)
+        ->and(InventoryTransaction::count())->toBe(2);
+});

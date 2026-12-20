@@ -7,7 +7,6 @@ use App\Enums\ImportStatus;
 use App\Enums\InventoryTransactionType;
 use App\Models\ImportError;
 use App\Models\ImportRun;
-use App\Models\InventoryTransaction;
 use App\Models\Product;
 use App\Models\Warehouse;
 use App\Services\Inventory\InventoryLedger;
@@ -27,6 +26,20 @@ class SalesHistoryImporter
     private array $warehouseCache = [];
 
     private ?int $defaultWarehouseId = null;
+
+    /**
+     * Keys of what the database already holds, loaded once per product and warehouse.
+     *
+     * @var array<string, array<string, true>>
+     */
+    private array $known = [];
+
+    /**
+     * References already accepted from this file, so a repeated line is caught.
+     *
+     * @var array<string, true>
+     */
+    private array $seenInFile = [];
 
     private ImportDateFormat $dateFormat = ImportDateFormat::Iso;
 
@@ -59,6 +72,8 @@ class SalesHistoryImporter
         $reader = new CsvReader(Storage::disk('local')->path($run->stored_path));
 
         $this->primeCaches($run->organization_id);
+        $this->known = [];
+        $this->seenInFile = [];
         $this->dateFormat = ImportDateFormat::tryFrom((string) $run->date_format) ?? ImportDateFormat::Iso;
 
         $imported = 0;
@@ -246,17 +261,64 @@ class SalesHistoryImporter
 
     private function isDuplicate(array $parsed): bool
     {
-        return InventoryTransaction::query()
-            ->where('product_id', $parsed['product_id'])
-            ->where('warehouse_id', $parsed['warehouse_id'])
-            ->where('occurred_at', $parsed['occurred_at'])
-            ->where('type', $parsed['type'])
-            ->when(
-                $parsed['notes'] !== null && $parsed['notes'] !== '',
-                fn ($q) => $q->where('notes', $parsed['notes']),
-                fn ($q) => $q->where('quantity_change', $parsed['quantity_change']),
-            )
-            ->exists();
+        $pair = $parsed['product_id'].':'.$parsed['warehouse_id'];
+
+        $this->known[$pair] ??= $this->loadKnown($parsed['product_id'], $parsed['warehouse_id']);
+
+        $day = $parsed['occurred_at']->format('Y-m-d');
+        $hasReference = $parsed['notes'] !== null && $parsed['notes'] !== '';
+
+        $key = $hasReference
+            ? "{$parsed['type']}|{$day}|n:{$parsed['notes']}"
+            : "{$parsed['type']}|{$day}|q:".$this->quantityKey($parsed['quantity_change']);
+
+        if (isset($this->known[$pair][$key])) {
+            return true;
+        }
+
+        // Without a reference, identical rows may be real repeat sales, so only a reference can repeat within a file.
+        if ($hasReference) {
+            if (isset($this->seenInFile[$pair.'|'.$key])) {
+                return true;
+            }
+
+            $this->seenInFile[$pair.'|'.$key] = true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Everything already recorded for one product in one warehouse, as lookup keys.
+     * Taken before this file's rows are inserted, so a file never matches itself by quantity.
+     *
+     * @return array<string, true>
+     */
+    private function loadKnown(int $productId, int $warehouseId): array
+    {
+        $known = [];
+
+        DB::table('inventory_transactions')
+            ->where('product_id', $productId)
+            ->where('warehouse_id', $warehouseId)
+            ->whereIn('type', [InventoryTransactionType::Sale->value, InventoryTransactionType::Return->value])
+            ->get(['type', 'occurred_at', 'notes', 'quantity_change'])
+            ->each(function ($row) use (&$known) {
+                $day = substr((string) $row->occurred_at, 0, 10);
+
+                $known["{$row->type}|{$day}|q:".$this->quantityKey($row->quantity_change)] = true;
+
+                if ($row->notes !== null && $row->notes !== '') {
+                    $known["{$row->type}|{$day}|n:{$row->notes}"] = true;
+                }
+            });
+
+        return $known;
+    }
+
+    private function quantityKey(float|int|string $quantity): string
+    {
+        return number_format((float) $quantity, 3, '.', '');
     }
 
     private function flush(array $rows): int

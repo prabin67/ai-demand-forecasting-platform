@@ -43,7 +43,9 @@
             </p>
             <p class="mt-2 text-xs text-zinc-500">
                 Choose the date format above. A date that does not match it is rejected, never guessed.
-                Include a <span class="font-mono">reference</span> column so repeated uploads can be detected.A negative quantity is recorded as a customer return.
+                Include a <span class="font-mono">reference</span> column so repeated uploads can be detected.
+                The same reference for the same product, warehouse and day counts as one line.
+                A negative quantity is recorded as a customer return.
             </p>
         </div>
 
