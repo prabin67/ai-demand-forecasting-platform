@@ -14,7 +14,6 @@ use App\Models\Warehouse;
 use App\Services\Inventory\InventoryLedger;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Livewire\Livewire;
 
 function stockUp(Product $product, Warehouse $warehouse, float $quantity): void
@@ -87,8 +86,10 @@ test('movements are listed for a product', function () {
 test('movements of another organizations product cannot be opened', function () {
     $foreign = Product::factory()->create(['organization_id' => $this->other->id]);
 
-    expect(fn () => Livewire::actingAs($this->viewer)->test(Index::class)->call('toggleMovements', $foreign->id))
-        ->toThrow(ModelNotFoundException::class);
+    Livewire::actingAs($this->viewer)
+        ->test(Index::class)
+        ->call('toggleMovements', $foreign->id)
+        ->assertNotFound();
 });
 
 test('a stock count records the difference and keeps the history', function () {

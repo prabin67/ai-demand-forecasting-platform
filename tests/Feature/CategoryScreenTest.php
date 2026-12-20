@@ -9,7 +9,6 @@ use App\Models\Product;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -167,17 +166,12 @@ test('a category from another organization cannot be deleted', function () {
         'organization_id' => $this->otherOrganization->id,
     ]);
 
-    try {
-        Livewire::actingAs($this->manager)
-            ->test(Index::class)
-            ->call('delete', $foreign->id);
+    Livewire::actingAs($this->manager)
+        ->test(Index::class)
+        ->call('delete', $foreign->id)
+        ->assertNotFound();
 
-        $this->fail('A category from another organization was deleted.');
-    } catch (ModelNotFoundException) {
-        // The global scope prevented the lookup, which is the point.
-    }
-
-    expect(Category::withoutGlobalScopes()->count())->toBe(1);
+    expect(Category::withoutGlobalScopes()->whereKey($foreign->id)->exists())->toBeTrue();
 });
 
 test('a user without the permission cannot reach either screen', function () {

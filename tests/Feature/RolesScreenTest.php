@@ -8,7 +8,6 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Organizations\ProvisionsOrganization;
 use Database\Seeders\PermissionSeeder;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Livewire\Livewire;
 
 function rolesCustom(Organization $org, array $permissions, string $name = 'Custom'): Role
@@ -158,13 +157,10 @@ test('default roles cannot be deleted', function () {
 test('a role from another organization cannot be opened or deleted', function () {
     $foreign = rolesCustom($this->other, [P::ProductsView], 'Foreign');
 
-    expect(fn () => Livewire::actingAs($this->owner)->test(Index::class)->call('startEdit', $foreign->id))
-        ->toThrow(ModelNotFoundException::class);
+    Livewire::actingAs($this->owner)->test(Index::class)->call('startEdit', $foreign->id)->assertNotFound();
+    Livewire::actingAs($this->owner)->test(Index::class)->call('delete', $foreign->id)->assertNotFound();
 
-    expect(fn () => Livewire::actingAs($this->owner)->test(Index::class)->call('delete', $foreign->id))
-        ->toThrow(ModelNotFoundException::class);
-
-    expect(Role::withoutGlobalScopes()->find($foreign->id))->not->toBeNull();
+    expect(Role::withoutGlobalScopes()->whereKey($foreign->id)->exists())->toBeTrue();
 });
 
 test('a user without the permission is forbidden', function () {

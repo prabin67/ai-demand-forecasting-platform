@@ -8,7 +8,6 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Organizations\ProvisionsOrganization;
 use Database\Seeders\PermissionSeeder;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 
@@ -238,11 +237,8 @@ test('a user cannot manage someone with more access than they have', function ()
 test('a user from another organization cannot be edited or removed', function () {
     $foreign = User::factory()->create(['organization_id' => $this->other->id]);
 
-    expect(fn () => Livewire::actingAs($this->owner)->test(Index::class)->call('startEdit', $foreign->id))
-        ->toThrow(ModelNotFoundException::class);
-
-    expect(fn () => Livewire::actingAs($this->owner)->test(Index::class)->call('removeAccess', $foreign->id))
-        ->toThrow(ModelNotFoundException::class);
+    Livewire::actingAs($this->owner)->test(Index::class)->call('startEdit', $foreign->id)->assertNotFound();
+    Livewire::actingAs($this->owner)->test(Index::class)->call('removeAccess', $foreign->id)->assertNotFound();
 
     expect($foreign->fresh()->organization_id)->toBe($this->other->id);
 });
