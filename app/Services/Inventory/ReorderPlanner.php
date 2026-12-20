@@ -188,21 +188,4 @@ class ReorderPlanner
             return $counts;
         });
     }
-
-    private function classify(float $position, float $reorderPoint, float $risk): StockRisk
-    {
-        if ($risk >= (float) config('inventory.critical_risk')) {
-            return StockRisk::Critical;
-        }
-
-        if ($position <= $reorderPoint) {
-            return StockRisk::Reorder;
-        }
-
-        if ($position <= $reorderPoint * (float) config('inventory.watch_threshold')) {
-            return StockRisk::Watch;
-        }
-
-        return StockRisk::Healthy;
-    }
 }
