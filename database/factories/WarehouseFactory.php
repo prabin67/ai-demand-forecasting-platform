@@ -11,7 +11,7 @@ class WarehouseFactory extends Factory
     {
         return [
             'organization_id' => Organization::factory(),
-            'code' => strtoupper(fake()->unique()->bothify('WH-##')),
+            'code' => strtoupper(fake()->unique()->bothify('STORE-####')),
             'name' => fake()->city().' Warehouse',
             'address' => fake()->streetAddress(),
             'city' => fake()->city(),
