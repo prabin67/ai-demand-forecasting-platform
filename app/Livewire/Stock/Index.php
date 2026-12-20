@@ -127,16 +127,18 @@ class Index extends Component
         $warehouse = Warehouse::findOrFail((int) $data['adjustWarehouseId']);
 
         $counted = number_format((float) $data['counted'], 3, '.', '');
-        $current = $ledger->quantityFromLedger($product->id, $warehouse->id);
-        $change = bcsub($counted, $current, 3);
 
-        if (bccomp($change, '0', 3) === 0) {
-            $this->addError('counted', 'The count matches the recorded stock, so there is nothing to adjust.');
+        $outcome = DB::transaction(function () use ($ledger, $product, $warehouse, $data, $counted) {
+            // Locked first, so nothing can move the stock between reading it and correcting it.
+            $ledger->lock($product->id, $warehouse->id);
 
-            return;
-        }
+            $current = $ledger->quantityFromLedger($product->id, $warehouse->id);
+            $change = bcsub($counted, $current, 3);
 
-        DB::transaction(function () use ($ledger, $product, $warehouse, $data, $counted, $current, $change) {
+            if (bccomp($change, '0', 3) === 0) {
+                return null;
+            }
+
             $ledger->record($product, $warehouse, InventoryTransactionType::Adjustment, $change, [
                 'notes' => $data['reason'],
                 'reference_type' => 'stock_count',
@@ -155,7 +157,15 @@ class Index extends Component
                     'reason' => $data['reason'],
                 ],
             );
+
+            return true;
         });
+
+        if ($outcome === null) {
+            $this->addError('counted', 'The count matches the recorded stock, so there is nothing to adjust.');
+
+            return;
+        }
 
         $this->notice = "Stock count recorded for {$product->sku}. Reorder recommendations use the new figure the next time a forecast is run.";
 

@@ -8,6 +8,7 @@ use App\Models\Organization;
 use App\Models\Product;
 use App\Models\Warehouse;
 use App\Services\Inventory\InventoryLedger;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
     $this->organization = Organization::factory()->create();
@@ -138,4 +139,18 @@ test('a failed movement leaves nothing behind', function () {
 
     expect(InventoryTransaction::count())->toBe(0)
         ->and(InventoryBalance::count())->toBe(0);
+});
+test('every movement takes a lock on its product and warehouse', function () {
+    $organization = Organization::factory()->create();
+    $product = Product::factory()->create(['organization_id' => $organization->id]);
+    $warehouse = Warehouse::factory()->default()->create(['organization_id' => $organization->id]);
+
+    $statements = [];
+    DB::listen(function ($query) use (&$statements) {
+        $statements[] = $query->sql;
+    });
+
+    (new InventoryLedger)->record($product, $warehouse, InventoryTransactionType::Receipt, 5);
+
+    expect(collect($statements)->filter(fn ($sql) => str_contains($sql, 'pg_advisory_xact_lock')))->not->toBeEmpty();
 });

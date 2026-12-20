@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\Warehouse;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use LogicException;
 
 class InventoryLedger
 {
@@ -29,6 +30,7 @@ class InventoryLedger
         }
 
         return DB::transaction(function () use ($product, $warehouse, $type, $quantityChange, $attributes) {
+            $this->lock($product->id, $warehouse->id);
             $transaction = new InventoryTransaction(array_merge([
                 'type' => $type,
                 'quantity_change' => $quantityChange,
@@ -55,6 +57,7 @@ class InventoryLedger
     public function recalculate(int $productId, int $warehouseId, int $organizationId): InventoryBalance
     {
         return DB::transaction(function () use ($productId, $warehouseId, $organizationId) {
+            $this->lock($productId, $warehouseId);
             $query = InventoryTransaction::query()
                 ->forPair($productId, $warehouseId);
 
@@ -86,6 +89,19 @@ class InventoryLedger
 
             return $balance;
         });
+    }
+
+    /**
+     * Makes writers of one product's stock in one warehouse take turns, until the surrounding
+     * transaction ends. A PostgreSQL advisory lock, so nothing is left locked if a request dies.
+     */
+    public function lock(int $productId, int $warehouseId): void
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('The stock lock must be taken inside a transaction.');
+        }
+
+        DB::select('select pg_advisory_xact_lock(?, ?)', [$productId, $warehouseId]);
     }
 
     /**
