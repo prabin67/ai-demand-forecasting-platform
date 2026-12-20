@@ -21,6 +21,7 @@ use App\Services\Inventory\ReorderPlanner;
 use Carbon\CarbonInterface;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 
@@ -186,4 +187,17 @@ test('the run job forecasts and then plans inventory', function () {
     expect($run->fresh()->status)->toBe(ForecastRunStatus::Completed)
         ->and(DemandForecast::withoutGlobalScopes()->count())->toBe(12)
         ->and(ReorderRecommendation::withoutGlobalScopes()->count())->toBe(1);
+});
+
+test('starting a forecast takes a lock for the organization', function () {
+    Queue::fake();
+
+    $statements = [];
+    DB::listen(function ($query) use (&$statements) {
+        $statements[] = $query->sql;
+    });
+
+    Livewire::actingAs($this->runner)->test(Index::class)->call('runForecast');
+
+    expect(collect($statements)->filter(fn ($sql) => str_contains($sql, 'pg_advisory_xact_lock')))->not->toBeEmpty();
 });

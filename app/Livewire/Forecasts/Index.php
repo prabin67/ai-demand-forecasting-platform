@@ -9,6 +9,7 @@ use App\Models\ForecastRunProduct;
 use App\Services\Audit\AuditLogger;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -38,21 +39,33 @@ class Index extends Component
     {
         $this->authorize('forecasts.run');
 
-        if ($this->isBusy()) {
+        $run = DB::transaction(function () {
+            // One forecast start at a time per organization. Released when the transaction ends.
+            DB::select('select pg_advisory_xact_lock(hashtext(?), ?::int)', ['forecast-run', auth()->user()->organization_id]);
+
+            if ($this->isBusy()) {
+                return null;
+            }
+
+            $run = new ForecastRun([
+                'status' => ForecastRunStatus::Pending,
+                'granularity' => 'weekly',
+                'horizon_periods' => 12,
+                'holdout_periods' => 8,
+            ]);
+            $run->user_id = auth()->id();
+            $run->save();
+
+            AuditLogger::record('forecast.requested', "Started forecast run #{$run->id}", $run);
+
+            return $run;
+        });
+
+        if ($run === null) {
             $this->notice = 'A forecast is already running. Wait for it to finish.';
 
             return;
         }
-
-        $run = new ForecastRun([
-            'status' => ForecastRunStatus::Pending,
-            'granularity' => 'weekly',
-            'horizon_periods' => 12,
-            'holdout_periods' => 8,
-        ]);
-        $run->user_id = auth()->id();
-        $run->save();
-        AuditLogger::record('forecast.requested', "Started forecast run #{$run->id}", $run);
 
         RunForecast::dispatch($run->id);
 

@@ -9,6 +9,7 @@ use App\Services\Purchasing\PurchaseOrderService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
@@ -16,6 +17,7 @@ class Show extends Component
 {
     use AuthorizesRequests;
 
+    #[Locked]
     public int $purchaseOrderId;
 
     public ?string $notice = null;

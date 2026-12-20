@@ -10,6 +10,7 @@ use App\Services\Inventory\ReorderCalculator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
@@ -17,6 +18,7 @@ class WhatIf extends Component
 {
     use AuthorizesRequests;
 
+    #[Locked]
     public int $recommendationId;
 
     // Untyped on purpose: a cleared number input arrives as '' and a typed float would throw.

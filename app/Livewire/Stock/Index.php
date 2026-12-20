@@ -14,6 +14,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -32,6 +33,7 @@ class Index extends Component
     #[Url(except: 'all')]
     public string $show = 'all';
 
+    #[Locked]
     public ?int $movementsFor = null;
 
     public bool $adjusting = false;

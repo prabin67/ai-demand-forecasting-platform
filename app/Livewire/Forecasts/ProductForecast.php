@@ -15,6 +15,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
@@ -22,6 +23,7 @@ class ProductForecast extends Component
 {
     use AuthorizesRequests;
 
+    #[Locked]
     public int $productId;
 
     public function mount(Product $product): void

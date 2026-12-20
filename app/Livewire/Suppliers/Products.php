@@ -11,6 +11,7 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
@@ -18,10 +19,12 @@ class Products extends Component
 {
     use AuthorizesRequests;
 
+    #[Locked]
     public int $supplierId;
 
     public bool $showForm = false;
 
+    #[Locked]
     public ?int $editingId = null;
 
     // Strings, so a cleared input never throws. Validation does the checking.
