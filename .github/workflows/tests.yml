@@ -107,3 +107,11 @@ jobs:
 
       - name: Audit PHP dependencies
         run: composer audit --locked
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Audit front-end dependencies (production only)
+        run: npm audit --omit=dev
