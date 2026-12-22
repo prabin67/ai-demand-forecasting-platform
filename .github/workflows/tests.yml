@@ -40,9 +40,12 @@ jobs:
       - name: Install PHP dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      - name: Check code style
+        run: composer lint:check
+
       - name: Install and build front end
         run: |
-          npm install
+          npm ci
           npm run build
 
       - name: Prepare environment
