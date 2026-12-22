@@ -115,3 +115,13 @@ jobs:
 
       - name: Audit front-end dependencies (production only)
         run: npm audit --omit=dev
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Audit Python dependencies
+        run: |
+          pip install pip-audit
+          pip-audit -r forecasting-service/requirements.txt
