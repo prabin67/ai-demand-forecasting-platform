@@ -43,6 +43,9 @@ jobs:
       - name: Check code style
         run: composer lint:check
 
+      - name: Static analysis
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+
       - name: Install and build front end
         run: |
           npm ci
