@@ -2,9 +2,9 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from app import main
 from app.main import app
 from app.methods import Unavailable, arima_fourier, holt_damped, holt_winters
-from app import main
 
 client = TestClient(app)
 
