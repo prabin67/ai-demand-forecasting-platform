@@ -106,4 +106,4 @@ jobs:
           coverage: none
 
       - name: Audit PHP dependencies
-        run: composer audit
+        run: composer audit --locked
