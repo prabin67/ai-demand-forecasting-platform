@@ -91,3 +91,19 @@ jobs:
 
       - name: Run tests
         run: pytest
+
+    
+  audit:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Audit PHP dependencies
+        run: composer audit
