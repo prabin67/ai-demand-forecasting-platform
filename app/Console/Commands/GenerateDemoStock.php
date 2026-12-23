@@ -62,7 +62,7 @@ class GenerateDemoStock extends Command
                 ->where('product_id', $product->id)
                 ->where('warehouse_id', $warehouse->id)
                 ->where('type', InventoryTransactionType::Sale->value)
-                ->selectRaw('-SUM(quantity_change) as sold, MIN(occurred_at) as first_sale')
+                ->selectRaw('-SUM(quantity_change) as sold, MIN(occurred_at) as first_sale, MAX(occurred_at) as last_sale')
                 ->first();
 
             if ($stats === null || $stats->sold === null) {
@@ -70,7 +70,8 @@ class GenerateDemoStock extends Command
             }
 
             $firstSale = CarbonImmutable::parse($stats->first_sale);
-            $weeks = max(1, $firstSale->diffInWeeks(now()));
+            $lastSale = CarbonImmutable::parse($stats->getAttribute('last_sale'));
+            $weeks = max(1, $firstSale->diffInWeeks($lastSale));
             $weeklyDemand = (float) $stats->sold / $weeks;
 
             // Leave between 0.2 and 4 weeks of cover, so some products

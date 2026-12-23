@@ -6,7 +6,7 @@ ForeSight is a multi-tenant web application that helps a business decide *what t
 
 The forecasting models are an implementation detail. The product is the application around them: the stock ledger, the workflow, the permissions and the audit trail.
 
-MCA final-year project by Nischal.
+MCA final-year project by Prabin Rajbanshi.
 
 ## What it does
 
@@ -95,7 +95,7 @@ PHP 8.3 (with `pdo_pgsql`, `pgsql`, `bcmath`, `mbstring`, `intl`), Composer 2, N
 2. `copy .env.example .env` (Windows) or `cp .env.example .env`, then `php artisan key:generate`
 3. Create two PostgreSQL databases: `ai_demand_forecasting` and `ai_demand_forecasting_test`.
    In `.env`, set `DB_CONNECTION=pgsql` and the `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` values. The test database is configured in `phpunit.xml`.
-4. `php artisan demo:reset` builds the schema and a complete demo, and prints a login. It wipes the database, and it refuses to run when `APP_ENV=production`.
+4. `php artisan demo:reset` builds the schema and a complete demo, and prints a login. It wipes the database, and it refuses to run when `APP_ENV=production`. To get exactly the same data every time, give it an end date, for example `php artisan demo:reset --end=2026-12-20`. Use a Sunday, so the last week of history is complete.
 
 ### Optional: the Python forecasting service
 

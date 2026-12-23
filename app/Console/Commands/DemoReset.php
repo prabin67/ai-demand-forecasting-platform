@@ -20,7 +20,8 @@ class DemoReset extends Command
 {
     protected $signature = 'demo:reset
         {--force : Skip the confirmation}
-        {--email=demo@example.test : Login email for the demo owner}';
+        {--email=demo@example.test : Login email for the demo owner}
+        {--end= : Last day of the demo sales history, YYYY-MM-DD (default: yesterday)}';
 
     protected $description = 'Drop every table and rebuild a complete demo: data, forecasts and recommendations';
 
@@ -52,7 +53,10 @@ class DemoReset extends Command
         ])->save();
 
         $this->step('Creating the demo organization', fn () => $this->call('db:seed', ['--class' => DemoSeeder::class, '--force' => true]));
-        $this->step('Generating two years of sales', fn () => $this->call('demo:sales'));
+        $endOption = $this->option('end');
+        $salesOptions = is_string($endOption) && $endOption !== '' ? ['--end' => $endOption] : [];
+
+        $this->step('Generating two years of sales', fn () => $this->call('demo:sales', $salesOptions));
 
         $this->step('Importing the sales file', fn () => $this->importSales($user));
 

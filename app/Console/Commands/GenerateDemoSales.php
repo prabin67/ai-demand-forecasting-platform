@@ -12,6 +12,7 @@ class GenerateDemoSales extends Command
     protected $signature = 'demo:sales
         {--organization=demo-org : Organization slug}
         {--days=730 : Days of history}
+        {--end= : Last day of history, YYYY-MM-DD (default: yesterday)}
         {--output=demo-sales.csv : File name inside storage/app}';
 
     protected $description = 'Generate a realistic sales history CSV for demonstrations';
@@ -40,7 +41,10 @@ class GenerateDemoSales extends Command
         mt_srand(42); // reproducible: the same data every time
 
         $days = (int) $this->option('days');
-        $end = CarbonImmutable::yesterday();
+        $endOption = $this->option('end');
+        $end = is_string($endOption) && $endOption !== ''
+            ? CarbonImmutable::parse($endOption)->startOfDay()
+            : CarbonImmutable::yesterday();
         $start = $end->subDays($days - 1);
 
         // Sunday to Friday trading week, quiet Saturday.
