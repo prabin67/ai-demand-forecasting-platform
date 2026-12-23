@@ -56,7 +56,7 @@ class DemoReset extends Command
         $endOption = $this->option('end');
         $salesOptions = is_string($endOption) && $endOption !== '' ? ['--end' => $endOption] : [];
 
-        $this->step('Generating two years of sales', fn () => $this->call('demo:sales', $salesOptions));
+        $this->step('Generating three years of sales', fn () => $this->call('demo:sales', $salesOptions));
 
         $this->step('Importing the sales file', fn () => $this->importSales($user));
 

@@ -11,7 +11,7 @@ class GenerateDemoSales extends Command
 {
     protected $signature = 'demo:sales
         {--organization=demo-org : Organization slug}
-        {--days=730 : Days of history}
+        {--days=1095 : Days of history}
         {--end= : Last day of history, YYYY-MM-DD (default: yesterday)}
         {--output=demo-sales.csv : File name inside storage/app}';
 

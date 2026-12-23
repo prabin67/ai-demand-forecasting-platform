@@ -53,7 +53,8 @@ class BacktestForecasts extends Command
             return self::FAILURE;
         }
 
-        $set = $backtest->comparable($cases, $names);
+        // The app's own per-product choice is scored as one more row, after the single methods.
+        $set = $backtest->comparable($cases, [...$names, Backtest::APP_SELECTION]);
         $compared = $set['cases'];
         $products = count(array_unique(array_column($compared, 'product')));
 
@@ -61,7 +62,19 @@ class BacktestForecasts extends Command
         $this->info('Compared on '.count($compared)." forecasts ({$products} products) where every method below could run.");
 
         foreach ($set['dropped'] as $dropped) {
-            $this->warn("Left out: {$dropped}. Too little history for the same cases as the others (it needs {$needs[$dropped]} weeks of training).");
+            $need = isset($needs[$dropped]) ? " (it needs {$needs[$dropped]} weeks of training)" : '';
+            $this->warn("Left out: {$dropped}. Too little history for the same cases as the others{$need}.");
+        }
+
+        $chosen = array_count_values(array_filter(array_column($compared, 'selected'), 'is_string'));
+        arsort($chosen);
+
+        if ($chosen !== []) {
+            $this->line("The app's own rule (lowest error on the 8 weeks before the latest 8) chose: ".implode(', ', array_map(
+                fn (string $name, int $count): string => sprintf('%s %.0f%%', $name, $count / count($compared) * 100),
+                array_keys($chosen),
+                $chosen,
+            )).'.');
         }
 
         $summary = $backtest->summarise($compared, $set['methods']);
@@ -101,6 +114,52 @@ class BacktestForecasts extends Command
 
         $this->line('The interval is the forecast plus or minus 1.28 x the RMSE of the 8 weeks before the origin, the same rule the forecast run uses.');
 
+        $calibration = $backtest->calibrationCheck($compared, $set['methods'], $step, $horizon);
+
+        $this->newLine();
+
+        if ($calibration === null) {
+            $this->warn('Too few origins to calibrate the interval on older origins and test it on newer ones. Try --origins=10.');
+        } else {
+            $this->info(sprintf(
+                'Interval calibration: learned from the %d older origins (%d forecasts), checked on the %d newest (%d forecasts). Origins in between are skipped so no calibration window overlaps the checked weeks.',
+                $calibration['calibration_origins'],
+                $calibration['calibration_cases'],
+                $calibration['test_origins'],
+                $calibration['test_cases'],
+            ));
+
+            $this->line('Width needed for 80% coverage, as a multiple of sigma (today\'s rule uses 1.28 at every horizon):');
+            $this->table(
+                ['Method', ...array_map(fn (int $h): string => "h={$h}", $shown)],
+                array_map(fn (string $name): array => [
+                    $name,
+                    ...array_map(
+                        fn (int $h): string => isset($calibration['methods'][$name]['multipliers'][$h])
+                            ? sprintf('%.2f', $calibration['methods'][$name]['multipliers'][$h])
+                            : 'n/a',
+                        $shown,
+                    ),
+                ], $set['methods']),
+            );
+
+            $this->line('Coverage on the newest origins, flat 1.28 rule -> calibrated rule (target 80%):');
+            $this->table(
+                ['Method', 'All weeks', ...array_map(fn (int $h): string => "h={$h}", $shown)],
+                array_map(fn (string $name): array => [
+                    $name,
+                    $this->change($calibration['methods'][$name]['flat'], $calibration['methods'][$name]['calibrated']),
+                    ...array_map(
+                        fn (int $h): string => $this->change(
+                            $calibration['methods'][$name]['flat_by_horizon'][$h] ?? null,
+                            $calibration['methods'][$name]['calibrated_by_horizon'][$h] ?? null,
+                        ),
+                        $shown,
+                    ),
+                ], $set['methods']),
+            );
+        }
+
         $output = $this->option('output');
 
         if (is_string($output) && $output !== '') {
@@ -117,12 +176,19 @@ class BacktestForecasts extends Command
                 'left_out' => $set['dropped'],
                 'summary' => $summary,
                 'by_horizon' => $byHorizon,
+                'chosen_by_app_rule' => $chosen,
+                'calibration' => $calibration,
             ], JSON_PRETTY_PRINT));
 
             $this->info("Saved {$path}");
         }
 
         return self::SUCCESS;
+    }
+
+    private function change(?float $before, ?float $after): string
+    {
+        return $this->percent($before).' -> '.$this->percent($after);
     }
 
     private function percent(?float $value): string
