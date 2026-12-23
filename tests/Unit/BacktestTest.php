@@ -4,6 +4,7 @@ use App\Services\Forecasting\Backtest;
 use App\Services\Forecasting\ForecastAccuracy;
 use App\Services\Forecasting\Methods\NaiveMethod;
 use App\Services\Forecasting\Methods\SeasonalNaiveMethod;
+use App\Services\Forecasting\MethodSelector;
 
 test('naive scale and MASE are computed from the training data', function () {
     $scale = ForecastAccuracy::naiveScale([1.0, 3.0, 2.0, 4.0]);
@@ -84,7 +85,7 @@ test('the backtest replays the per-product choice the forecast run makes', funct
     $summary = $backtest->summarise($cases, ['naive', 'seasonal_naive', Backtest::APP_SELECTION]);
 
     // A repeating four-week pattern: seasonal naive is exact on the selection window, naive is not.
-    expect($cases[0]['selected'])->toBe('seasonal_naive')
+    expect($cases[0]['choices'][Backtest::APP_SELECTION])->toBe('seasonal_naive')
         ->and($cases[0]['forecasts'][Backtest::APP_SELECTION])->toBe($cases[0]['forecasts']['seasonal_naive'])
         ->and($summary[Backtest::APP_SELECTION]['wape']['mean'])->toEqualWithDelta(0.0, 1e-9)
         ->and($summary['naive']['wape']['mean'])->toBeGreaterThan(0.1);
@@ -96,9 +97,9 @@ test('on a tie the method listed first is chosen, and short series skip the repl
     $tie = $backtest->cases([1 => array_fill(0, 40, 10.0)], [new NaiveMethod, new SeasonalNaiveMethod(4)], origins: 1, step: 4, horizon: 8);
     $short = $backtest->cases([1 => array_fill(0, 30, 5.0)], [new NaiveMethod], origins: 1, step: 2, horizon: 4);
 
-    expect($tie[0]['selected'])->toBe('naive')
+    expect($tie[0]['choices'][Backtest::APP_SELECTION])->toBe('naive')
         ->and($short)->toHaveCount(1)
-        ->and($short[0]['selected'])->toBeNull()
+        ->and($short[0]['choices'])->toBe([])
         ->and($short[0]['forecasts'])->not->toHaveKey(Backtest::APP_SELECTION);
 });
 
@@ -112,7 +113,7 @@ function syntheticBacktestCase(int $origin, int $product, float $error): array
         'scale' => null,
         'forecasts' => ['m' => [10.0]],
         'sigmas' => ['m' => 1.0],
-        'selected' => null,
+        'choices' => [],
     ];
 }
 
@@ -161,4 +162,17 @@ test('a calibrated interval can cover what the flat one misses', function () {
     expect($check['methods']['m']['flat'])->toEqualWithDelta(0.0, 1e-9)
         ->and($check['methods']['m']['calibrated'])->toEqualWithDelta(1.0, 1e-9)
         ->and($backtest->calibrationCheck([syntheticBacktestCase(0, 1, 1.0)], ['m'], step: 4, horizon: 12))->toBeNull();
+});
+
+test('each selection rule is scored as a row of its own, on the forecast of the method it chose', function () {
+    $backtest = new Backtest;
+    $cycle = [1 => array_map(fn (int $i): float => [10.0, 20.0, 30.0, 40.0][$i % 4], range(0, 79))];
+    $methods = [new NaiveMethod, new SeasonalNaiveMethod(4)];
+    $rules = [Backtest::APP_SELECTION => new MethodSelector, 'select_3x8' => new MethodSelector(3, 8, 4)];
+
+    $cases = $backtest->cases($cycle, $methods, origins: 2, step: 4, horizon: 8, selectors: $rules);
+
+    expect($cases[0]['choices'])->toBe([Backtest::APP_SELECTION => 'seasonal_naive', 'select_3x8' => 'seasonal_naive'])
+        ->and($cases[0]['forecasts']['select_3x8'])->toBe($cases[0]['forecasts']['seasonal_naive'])
+        ->and($cases[0]['sigmas']['select_3x8'])->toBe($cases[0]['sigmas']['seasonal_naive']);
 });

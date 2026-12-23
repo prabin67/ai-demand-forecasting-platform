@@ -4,6 +4,7 @@ namespace App\Services\Forecasting;
 
 use App\Services\Forecasting\Methods\ForecastMethod;
 use App\Services\Forecasting\Methods\MethodUnavailable;
+use Closure;
 
 /**
  * Rolling-origin evaluation.
@@ -19,7 +20,7 @@ use App\Services\Forecasting\Methods\MethodUnavailable;
  *     scale: float|null,
  *     forecasts: array<string, array<int, float>>,
  *     sigmas: array<string, float|null>,
- *     selected: string|null
+ *     choices: array<string, string>
  * }
  * @phpstan-type Spread array{mean: float|null, sd: float|null}
  * @phpstan-type Calibration array{
@@ -49,21 +50,30 @@ class Backtest
      * For the interval check, sigma is measured the way the engine measures it:
      * the RMSE of the method's forecast for the $calibration weeks before the origin.
      *
-     * The app's own rule is replayed too: at each origin it picks, per product, the
-     * method with the lowest error on the $calibration weeks before that window, then
-     * uses that method's forecast. That forecast is scored as APP_SELECTION.
+     * Each selector is a rule for choosing one method per product. At every origin
+     * the rule sees only the weeks before it, chooses, and the chosen method's
+     * forecast is stored under the rule's name, so a rule is scored like a method.
+     * With no selectors given, the app's current rule is replayed as APP_SELECTION.
+     * $calibration is also the holdout the rules leave untouched, as in the engine.
+     *
+     * The same forecast is asked for many times (by the origin, the sigma and every
+     * rule's windows), so answers are kept for the duration of the call.
      *
      * @param  array<int, array<int|string, float>>  $series  product id => weekly demand, oldest first
-     * @param  array<ForecastMethod>  $methods
+     * @param  array<ForecastMethod>  $methods  simplest first
+     * @param  array<string, MethodSelector>|null  $selectors  row name => rule
      * @return list<BacktestCase>
      */
-    public function cases(array $series, array $methods, int $origins, int $step, int $horizon, int $calibration = 8): array
+    public function cases(array $series, array $methods, int $origins, int $step, int $horizon, int $calibration = 8, ?array $selectors = null): array
     {
+        $selectors ??= [self::APP_SELECTION => new MethodSelector];
         $cases = [];
 
         foreach ($series as $productId => $weeks) {
             $values = array_values($weeks);
             $count = count($values);
+            $remembered = [];
+            $forecast = $this->rememberingForecast($productId, $remembered);
 
             for ($k = 0; $k < $origins; $k++) {
                 $origin = $count - $horizon - $k * $step;
@@ -76,53 +86,36 @@ class Backtest
                 $actual = array_slice($values, $origin, $horizon);
                 $calibrationTrain = array_slice($train, 0, $origin - $calibration);
                 $calibrationActual = array_slice($train, $origin - $calibration);
-                // The window the app compares methods on needs its own training weeks before it.
-                $canSelect = $origin >= self::MIN_TRAIN + 2 * $calibration;
-                $selectionTrain = $canSelect ? array_slice($train, 0, $origin - 2 * $calibration) : [];
-                $selectionActual = $canSelect ? array_slice($train, $origin - 2 * $calibration, $calibration) : [];
 
                 $forecasts = [];
                 $sigmas = [];
-                $selectionError = [];
 
                 foreach ($methods as $method) {
-                    if ($origin < $method->minimumHistory()) {
+                    $predicted = $forecast($method, $train, $horizon);
+
+                    if ($predicted === null) {
                         continue;
                     }
 
-                    try {
-                        $forecasts[$method->name()] = array_values($method->forecast($train, $horizon));
-                    } catch (MethodUnavailable) {
-                        continue;
-                    }
-
-                    $sigmas[$method->name()] = $this->sigma($method, $calibrationTrain, $calibrationActual, $calibration);
-
-                    if ($canSelect) {
-                        $selectionError[$method->name()] = $this->selectionError($method, $selectionTrain, $selectionActual, $calibration);
-                    }
+                    $forecasts[$method->name()] = $predicted;
+                    $sigmas[$method->name()] = $this->sigma($forecast, $method, $calibrationTrain, $calibrationActual, $calibration);
                 }
 
                 if ($forecasts === []) {
                     continue;
                 }
 
-                // Strictly lower, so on a tie the method listed first wins.
-                $selected = null;
-                $lowest = INF;
+                $choices = [];
 
-                foreach ($methods as $method) {
-                    $error = $selectionError[$method->name()] ?? null;
+                foreach ($selectors as $row => $selector) {
+                    $choice = $selector->choose($train, $methods, $calibration, $forecast);
+                    $name = $choice === null ? null : $choice['method']->name();
 
-                    if ($error !== null && $error < $lowest) {
-                        $selected = $method->name();
-                        $lowest = $error;
+                    if ($name !== null && isset($forecasts[$name])) {
+                        $forecasts[$row] = $forecasts[$name];
+                        $sigmas[$row] = $sigmas[$name];
+                        $choices[$row] = $name;
                     }
-                }
-
-                if ($selected !== null) {
-                    $forecasts[self::APP_SELECTION] = $forecasts[$selected];
-                    $sigmas[self::APP_SELECTION] = $sigmas[$selected];
                 }
 
                 $cases[] = [
@@ -132,7 +125,7 @@ class Backtest
                     'scale' => ForecastAccuracy::naiveScale($train),
                     'forecasts' => $forecasts,
                     'sigmas' => $sigmas,
-                    'selected' => $selected,
+                    'choices' => $choices,
                 ];
             }
         }
@@ -467,40 +460,56 @@ class Backtest
     }
 
     /**
-     * Mean absolute error of the method on the selection window, or null when it
-     * cannot run there. This is the number the engine compares to pick a method.
+     * A forecast function that answers from memory when the same method has
+     * already forecast the same weeks of the same product. A training series is
+     * always a prefix of the product's history, so its length identifies it.
      *
-     * @param  array<int, float>  $train
-     * @param  array<int, float>  $actual
+     * @param  array<string, array<int, float>|null>  $remembered
+     * @return Closure(ForecastMethod, array<int, float>, int): (array<int, float>|null)
      */
-    private function selectionError(ForecastMethod $method, array $train, array $actual, int $weeks): ?float
+    private function rememberingForecast(int|string $productId, array &$remembered): Closure
+    {
+        return function (ForecastMethod $method, array $train, int $weeks) use ($productId, &$remembered): ?array {
+            $key = $productId.'|'.$method->name().'|'.count($train).'|'.$weeks;
+
+            if (! array_key_exists($key, $remembered)) {
+                $remembered[$key] = $this->attempt($method, $train, $weeks);
+            }
+
+            return $remembered[$key];
+        };
+    }
+
+    /**
+     * @param  array<int, float>  $train
+     * @return array<int, float>|null
+     */
+    private function attempt(ForecastMethod $method, array $train, int $weeks): ?array
     {
         if (count($train) < $method->minimumHistory()) {
             return null;
         }
 
         try {
-            return ForecastAccuracy::mae($actual, array_values($method->forecast($train, $weeks)));
+            return array_values($method->forecast($train, $weeks));
         } catch (MethodUnavailable) {
             return null;
         }
     }
 
     /**
+     * RMSE of the method's forecast of the weeks just before the origin, which is
+     * the sigma the forecast run puts around its forecasts.
+     *
+     * @param  Closure(ForecastMethod, array<int, float>, int): (array<int, float>|null)  $forecast
      * @param  array<int, float>  $train
      * @param  array<int, float>  $actual
      */
-    private function sigma(ForecastMethod $method, array $train, array $actual, int $weeks): ?float
+    private function sigma(Closure $forecast, ForecastMethod $method, array $train, array $actual, int $weeks): ?float
     {
-        if (count($train) < $method->minimumHistory()) {
-            return null;
-        }
+        $predicted = $forecast($method, $train, $weeks);
 
-        try {
-            return ForecastAccuracy::rmse($actual, array_values($method->forecast($train, $weeks)));
-        } catch (MethodUnavailable) {
-            return null;
-        }
+        return $predicted === null ? null : ForecastAccuracy::rmse($actual, $predicted);
     }
 
     /** The engine's interval: the clipped forecast plus or minus z times sigma, never below zero. */

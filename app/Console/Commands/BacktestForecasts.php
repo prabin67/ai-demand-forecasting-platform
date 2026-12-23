@@ -7,6 +7,7 @@ use App\Services\Forecasting\Backtest;
 use App\Services\Forecasting\DemandSeriesBuilder;
 use App\Services\Forecasting\ForecastEngine;
 use App\Services\Forecasting\Methods\ForecastMethod;
+use App\Services\Forecasting\MethodSelector;
 use Illuminate\Console\Command;
 
 class BacktestForecasts extends Command
@@ -16,6 +17,8 @@ class BacktestForecasts extends Command
         {--origins=8 : How many past points to forecast from}
         {--step=4 : Weeks between those points}
         {--horizon=12 : Weeks forecast from each point}
+        {--rules=3x8,3x12,6x12 : Other ways to choose a method, as windows x weeks (for example 3x12), compared with the current rule}
+        {--rule-step=4 : Weeks between the windows of those rules}
         {--output= : Also save the results as JSON, as a file name inside storage/app}';
 
     protected $description = 'Rolling-origin backtest: error and interval coverage of every method, over several past forecast origins';
@@ -33,6 +36,21 @@ class BacktestForecasts extends Command
         $origins = max(1, (int) $this->option('origins'));
         $step = max(1, (int) $this->option('step'));
         $horizon = max(1, (int) $this->option('horizon'));
+        $ruleStep = max(1, (int) $this->option('rule-step'));
+
+        $selectors = [Backtest::APP_SELECTION => new MethodSelector];
+        $rulesOption = $this->option('rules');
+        $rules = is_string($rulesOption) && $rulesOption !== '' ? explode(',', $rulesOption) : [];
+
+        foreach ($rules as $rule) {
+            if (preg_match('/^(\d+)x(\d+)$/', trim($rule), $match) !== 1 || (int) $match[1] < 1 || (int) $match[2] < 1) {
+                $this->error("Rule \"{$rule}\" is not in the form windows x weeks, such as 3x12.");
+
+                return self::FAILURE;
+            }
+
+            $selectors["select_{$match[1]}x{$match[2]}"] = new MethodSelector((int) $match[1], (int) $match[2], $ruleStep);
+        }
 
         $methods = $engine->methods();
         $names = array_values(array_map(fn (ForecastMethod $method): string => $method->name(), $methods));
@@ -45,7 +63,7 @@ class BacktestForecasts extends Command
         $this->info("Forecasting from up to {$origins} origins, {$step} weeks apart, {$horizon} weeks ahead.");
         $this->line('Methods: '.implode(', ', $names));
 
-        $cases = $backtest->cases($builder->build($organization->id), $methods, $origins, $step, $horizon);
+        $cases = $backtest->cases($builder->build($organization->id), $methods, $origins, $step, $horizon, selectors: $selectors);
 
         if ($cases === []) {
             $this->error('Not enough weekly history to test from that many origins. Try fewer origins or a shorter horizon.');
@@ -53,8 +71,8 @@ class BacktestForecasts extends Command
             return self::FAILURE;
         }
 
-        // The app's own per-product choice is scored as one more row, after the single methods.
-        $set = $backtest->comparable($cases, [...$names, Backtest::APP_SELECTION]);
+        // Each way of choosing a method per product is scored as one more row, after the single methods.
+        $set = $backtest->comparable($cases, [...$names, ...array_keys($selectors)]);
         $compared = $set['cases'];
         $products = count(array_unique(array_column($compared, 'product')));
 
@@ -66,16 +84,25 @@ class BacktestForecasts extends Command
             $this->warn("Left out: {$dropped}. Too little history for the same cases as the others{$need}.");
         }
 
-        $chosen = array_count_values(array_filter(array_column($compared, 'selected'), 'is_string'));
-        arsort($chosen);
+        $chosen = [];
 
-        if ($chosen !== []) {
-            $this->line("The app's own rule (lowest error on the 8 weeks before the latest 8) chose: ".implode(', ', array_map(
+        foreach (array_keys($selectors) as $row) {
+            if (! in_array($row, $set['methods'], true)) {
+                continue;
+            }
+
+            $picks = array_count_values(array_filter(array_column(array_column($compared, 'choices'), $row), 'is_string'));
+            arsort($picks);
+            $chosen[$row] = $picks;
+
+            $this->line(sprintf('%s chose: %s.', $row, implode(', ', array_map(
                 fn (string $name, int $count): string => sprintf('%s %.0f%%', $name, $count / count($compared) * 100),
-                array_keys($chosen),
-                $chosen,
-            )).'.');
+                array_keys($picks),
+                $picks,
+            ))));
         }
+
+        $this->line('app_selection is the current rule: one window of 8 weeks. select_KxL scores each method on K windows of L weeks, '.$ruleStep.' weeks apart, and takes the lowest mean error.');
 
         $summary = $backtest->summarise($compared, $set['methods']);
         $byHorizon = $backtest->byHorizon($compared, $set['methods'], $horizon);
@@ -176,7 +203,7 @@ class BacktestForecasts extends Command
                 'left_out' => $set['dropped'],
                 'summary' => $summary,
                 'by_horizon' => $byHorizon,
-                'chosen_by_app_rule' => $chosen,
+                'chosen_by_rule' => $chosen,
                 'calibration' => $calibration,
             ], JSON_PRETTY_PRINT));
 
