@@ -7,4 +7,9 @@ return [
         'token' => env('FORECAST_PYTHON_TOKEN'),
         'timeout' => 30,
     ],
+    'selection' => [
+        'windows' => 3,
+        'length' => 12,
+        'step' => 4,
+    ],
 ];

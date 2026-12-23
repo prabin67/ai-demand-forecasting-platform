@@ -213,7 +213,7 @@ class ForecastEngine
                 'methods' => array_map(fn (ForecastMethod $m) => $m->name(), $this->methods()),
                 'interval' => 0.8,
                 'python_service' => $this->pythonStatus,
-                'selection' => 'lowest MAE on the 8 weeks before the latest 8',
+                'selection' => 'lowest mean MAE over '.config('forecasting.selection.windows', 3).' windows of '.config('forecasting.selection.length', 12).' weeks, '.config('forecasting.selection.step', 4).' weeks apart, all before the latest 8',
                 'evaluation' => 'latest 8 weeks, never used to choose the method',
             ],
             'metrics' => [
@@ -239,43 +239,14 @@ class ForecastEngine
         $testActual = array_slice($values, -$holdout);
         $testTrain = array_slice($values, 0, $n - $holdout);
 
-        // Selection window: the weeks just before the test window.
-        $selectActual = array_slice($testTrain, -$holdout);
-        $selectTrain = array_slice($testTrain, 0, count($testTrain) - $holdout);
+        // Choose on windows that all end before the test window.
+        $choice = $this->selector()->choose($values, $this->methods(), $holdout);
 
-        $winner = null;
-        $winnerMae = INF;
-        $scores = [];
-
-        foreach ($this->methods() as $method) {
-            if (count($selectTrain) < $method->minimumHistory()) {
-                continue;
-            }
-
-            try {
-                $predicted = $method->forecast($selectTrain, $holdout);
-            } catch (MethodUnavailable) {
-                continue;
-            }
-
-            $mae = ForecastAccuracy::mae($selectActual, $predicted);
-
-            $scores[$method->name()] = [
-                'mae' => round($mae, 3),
-                'wape' => ($w = ForecastAccuracy::wape($selectActual, $predicted)) === null ? null : round($w, 4),
-                'bias' => round(ForecastAccuracy::bias($selectActual, $predicted), 3),
-            ];
-
-            // Strictly lower, so on a tie the simpler method listed first keeps the win.
-            if ($mae < $winnerMae) {
-                $winner = $method;
-                $winnerMae = $mae;
-            }
-        }
-
-        if ($winner === null) {
+        if ($choice === null) {
             return null;
         }
+
+        $winner = $choice['method'];
 
         // Honest accuracy: the winner against weeks it was not chosen on.
         try {
@@ -292,7 +263,16 @@ class ForecastEngine
             'rmse' => ForecastAccuracy::rmse($testActual, $predicted),
             'abs_error' => ForecastAccuracy::absoluteError($testActual, $predicted),
             'actual_total' => array_sum($testActual),
-            'scores' => $scores,
+            'scores' => $choice['scores'],
         ];
+    }
+
+    private function selector(): MethodSelector
+    {
+        return new MethodSelector(
+            (int) config('forecasting.selection.windows', 3),
+            (int) config('forecasting.selection.length', 12),
+            (int) config('forecasting.selection.step', 4),
+        );
     }
 }
