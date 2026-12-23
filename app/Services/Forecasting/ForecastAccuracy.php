@@ -45,4 +45,49 @@ class ForecastAccuracy
 
         return $sum;
     }
+
+    /**
+     * How much a series moves from one week to the next: the mean absolute
+     * one-step change of the training data. This is the yardstick MASE divides
+     * by. Null when there are fewer than two weeks or the series never changes.
+     *
+     * @param  array<int, float>  $train
+     */
+    public static function naiveScale(array $train): ?float
+    {
+        $train = array_values($train);
+        $count = count($train);
+
+        if ($count < 2) {
+            return null;
+        }
+
+        $sum = 0.0;
+
+        for ($i = 1; $i < $count; $i++) {
+            $sum += abs($train[$i] - $train[$i - 1]);
+        }
+
+        $scale = $sum / ($count - 1);
+
+        return $scale > 0 ? $scale : null;
+    }
+
+    /**
+     * Mean absolute scaled error: the forecast's mean absolute error divided by
+     * the training data's naive one-step error (see naiveScale). Below 1 beats
+     * "next week equals this week". Unlike WAPE it stays meaningful when a
+     * product sells rarely. Null when there is no scale to divide by.
+     *
+     * @param  array<int, float>  $actual
+     * @param  array<int, float>  $forecast
+     */
+    public static function mase(array $actual, array $forecast, ?float $scale): ?float
+    {
+        if ($scale === null || $scale <= 0) {
+            return null;
+        }
+
+        return self::mae($actual, $forecast) / $scale;
+    }
 }
