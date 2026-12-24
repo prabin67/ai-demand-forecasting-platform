@@ -183,3 +183,5 @@ needs more than 104 weeks. The 80% interval covers about 78% of actual weeks.
 
 Data: Chen, D. (2012). Online Retail II [Dataset]. UCI Machine Learning Repository.
 Licence: CC BY 4.0.
+
+See [docs/limitations.md](docs/limitations.md) for what the results do and do not show.
