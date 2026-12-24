@@ -158,3 +158,28 @@ This project was built with substantial help from an AI assistant, Claude (Anthr
 I directed the work, ran and tested the changes on my own machine, and I am responsible for the project. Feedback from my mentor's review was addressed one item at a time, each in its own commit, with the tests and the checks above passing.
 
 Separately, the application itself can call the Claude API to explain reorder recommendations. That is a product feature, off by default, and not part of how the software was built.
+
+## Evaluation on real data
+
+The platform was also tested on real transactions: the UCI "Online Retail II" dataset
+(a UK online gift-ware wholesaler, Dec 2009 to Dec 2011). Cancellations were netted
+against sales, non-product codes and zero-price rows removed, and the 100 products with
+sales in at least 70% of 104 whole weeks were kept (`tools/prepare_online_retail.py`,
+`php artisan retail:load`).
+
+Rolling-origin backtest, 10 origins, 12 weeks ahead, 1,000 forecasts:
+
+| Method | WAPE | MASE |
+|---|---|---|
+| exponential smoothing (best single) | 57.0% | 0.74 |
+| moving average | 58.6% | 0.76 |
+| app selection, 3 windows x 12 weeks | 61.6% | 0.79 |
+| arima_fourier | 69.7% | 0.90 |
+| seasonal naive | 83.1% | 1.06 |
+
+Real weekly demand per product is lumpy, so errors are far larger than on the synthetic
+demo data. Seasonal methods do not help with only two years of history, and Holt-Winters
+needs more than 104 weeks. The 80% interval covers about 78% of actual weeks.
+
+Data: Chen, D. (2012). Online Retail II [Dataset]. UCI Machine Learning Repository.
+Licence: CC BY 4.0.
