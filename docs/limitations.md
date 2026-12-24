@@ -13,7 +13,7 @@ Figures quoted here come from the project's own commands: `forecast:backtest`, `
 
 **Real-data results** (rolling-origin backtest, 10 origins, 12 weeks ahead, 1,000 forecasts):
 
-- The best single method was exponential smoothing at 57.0% WAPE (MASE 0.74). The selection rule scored 61.6% (3 windows of 12 weeks) and the old one-window rule 64.6%.
+- The best single method was exponential smoothing at 57.0% WAPE (MASE 0.74). The selection rule scored 61.6% (3 windows of 12 weeks) and the old one-window rule 64.5%.
 - Weekly demand for one product is lumpy, so errors of this size are normal. Errors on the totals that a reorder plan uses (demand over a lead time) are probably smaller, but they were not measured.
 - Seasonal methods did not help: seasonal naive scored 83.1% and `arima_fourier` 69.7%. With two years of history a yearly pattern cannot be learned reliably.
 - Gradient boosting, the one machine-learning method among the candidates, scored 64.9% (MASE 0.82). That is better than naive, seasonal naive and `arima_fourier`, and worse than exponential smoothing, moving average and damped Holt. The selection rule chose it for 4% of the products, and adding it left the rule's score unchanged at 61.6%. With one to two years of noisy weekly sales per product there is little for it to learn from.
@@ -40,7 +40,7 @@ Figures quoted here come from the project's own commands: `forecast:backtest`, `
 - **Errors at different weeks ahead are not independent.** If a forecast is too low for week 1, it is often too low for week 6 as well. Both the interval and the safety-stock formula treat weekly errors as independent, which makes them too narrow when errors are correlated.
   - On the demo data the width needed for 80% coverage grew from about 1.4 to 1.8 times sigma over 12 weeks, against the fixed 1.28.
   - On the real data it ranged from about 1.24 to 1.33, close to the fixed rule.
-- **Interval calibration (`forecast:calibrate`) is a snapshot.** It must be run again after new data is imported. The held-out check is noisy, around plus or minus 5 percentage points. On the demo data coverage moved from 72.8% to 80.4%; on the real data it moved from 76.6% to 73.8%. Both changes are inside the noise, so calibration is a safeguard that adapts the width, not a proven improvement.
+- **Interval calibration (`forecast:calibrate`) is a snapshot.** It must be run again after new data is imported. The held-out check is noisy, around plus or minus 5 percentage points. On the demo data coverage moved from 72.8% to 80.3%; on the real data it moved from 76.6% to 73.8%. Both changes are inside the noise, so calibration is a safeguard that adapts the width, not a proven improvement.
 - **Reorder safety stock still uses the plain sigma**, not the calibrated width. Where errors are correlated, safety stock for long lead times is probably somewhat low. This was documented, not changed.
 - **Demand is assumed to be roughly normal.** For slow, lumpy products this is a poor fit.
 
