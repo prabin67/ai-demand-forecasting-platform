@@ -20,6 +20,7 @@ class RemoteMethod implements ForecastMethod
             'holt_damped' => 12,
             'holt_winters' => 104,
             'arima_fourier' => 52,
+            'gradient_boosting' => 52,
         ];
     }
 

@@ -48,7 +48,7 @@ flowchart LR
 ### Forecasting
 
 - Built-in PHP methods: naive, seasonal naive, moving average and exponential smoothing.
-- An optional Python service adds damped Holt, Holt-Winters and ARIMA with Fourier terms (statsmodels). If it is switched off or unavailable, the PHP methods are used.
+- An optional Python service adds damped Holt, Holt-Winters, ARIMA with Fourier terms (statsmodels) and a gradient-boosted tree model (scikit-learn). If it is switched off or unavailable, the PHP methods are used.
 - Each product is tested on recent weeks the model has not seen. The error is measured as WAPE, and the method that predicted those weeks best is kept for that product.
 
 ### Inventory logic
@@ -174,12 +174,16 @@ Rolling-origin backtest, 10 origins, 12 weeks ahead, 1,000 forecasts:
 | exponential smoothing (best single) | 57.0% | 0.74 |
 | moving average | 58.6% | 0.76 |
 | app selection, 3 windows x 12 weeks | 61.6% | 0.79 |
+| gradient boosting (machine learning) | 64.9% | 0.82 |
 | arima_fourier | 69.7% | 0.90 |
 | seasonal naive | 83.1% | 1.06 |
 
 Real weekly demand per product is lumpy, so errors are far larger than on the synthetic
 demo data. Seasonal methods do not help with only two years of history, and Holt-Winters
 needs more than 104 weeks. The 80% interval covers about 78% of actual weeks.
+Gradient boosting, the machine-learning method, beats naive, seasonal naive and ARIMA here but not
+the simple smoothing methods, and the selection rule picks it for only 4% of products. It is tested
+the same way as every other method and is used only where it wins.
 
 Data: Chen, D. (2012). Online Retail II [Dataset]. UCI Machine Learning Repository.
 Licence: CC BY 4.0.

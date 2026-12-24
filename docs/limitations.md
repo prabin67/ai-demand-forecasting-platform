@@ -16,6 +16,7 @@ Figures quoted here come from the project's own commands: `forecast:backtest`, `
 - The best single method was exponential smoothing at 57.0% WAPE (MASE 0.74). The selection rule scored 61.6% (3 windows of 12 weeks) and the old one-window rule 64.6%.
 - Weekly demand for one product is lumpy, so errors of this size are normal. Errors on the totals that a reorder plan uses (demand over a lead time) are probably smaller, but they were not measured.
 - Seasonal methods did not help: seasonal naive scored 83.1% and `arima_fourier` 69.7%. With two years of history a yearly pattern cannot be learned reliably.
+- Gradient boosting, the one machine-learning method among the candidates, scored 64.9% (MASE 0.82). That is better than naive, seasonal naive and `arima_fourier`, and worse than exponential smoothing, moving average and damped Holt. The selection rule chose it for 4% of the products, and adding it left the rule's score unchanged at 61.6%. With one to two years of noisy weekly sales per product there is little for it to learn from.
 
 **Things that make the real-data result look better than it is**
 
@@ -31,7 +32,7 @@ Figures quoted here come from the project's own commands: `forecast:backtest`, `
 - **Minimum history.** A product needs at least 28 weeks (training, selection and a test window of 8 weeks). New products get no forecast.
 - **Holt-Winters is only offered with more than two years of history.** With less, the app uses the other methods. On the 104-week real file it never runs.
 - **The method is chosen per product on past errors.** The rule scores each method on 3 windows of 12 weeks, 4 weeks apart, and takes the lowest mean error. It is more stable than one short window but still a choice made from limited data. No single method won on both datasets; the rule is a safeguard against picking the wrong one, not a guarantee of picking the best one.
-- **Machine-learning models such as gradient boosting are not among the candidate methods.** The candidates are statistical models (naive, moving average, exponential smoothing, seasonal naive, Holt damped, Holt-Winters and an ARIMA with yearly Fourier terms).
+- **Only one machine-learning method is offered, and it learns from one product at a time.** Gradient boosting is a candidate like the others and wins only where its backtest error is lowest. A model trained across all products, which could share patterns between them, is not built. The forecasting code handles one product at a time, so that model would need changes to the forecast run, the selector and the backtest.
 
 ## 3. Intervals and safety stock
 
