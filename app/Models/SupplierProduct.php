@@ -17,6 +17,7 @@ class SupplierProduct extends Pivot
     protected $fillable = [
         'supplier_sku',
         'unit_cost',
+        'order_cost',
         'lead_time_days',
         'lead_time_std_dev_days',
         'minimum_order_quantity',
@@ -29,6 +30,7 @@ class SupplierProduct extends Pivot
     {
         return [
             'unit_cost' => 'decimal:2',
+            'order_cost' => 'decimal:2',
             'is_preferred' => 'boolean',
             'is_active' => 'boolean',
         ];

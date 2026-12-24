@@ -34,6 +34,9 @@ class Products extends Component
 
     public string $unitCost = '';
 
+    // What it costs to place one order with this supplier. Blank uses the default.
+    public string $orderCost = '';
+
     public string $leadTimeDays = '7';
 
     public string $leadTimeStdDevDays = '';
@@ -81,6 +84,7 @@ class Products extends Component
         $this->productId = (string) $link->product_id;
         $this->supplierSku = $link->supplier_sku ?? '';
         $this->unitCost = $link->unit_cost ?? '';
+        $this->orderCost = $link->order_cost ?? '';
         $this->leadTimeDays = (string) $link->lead_time_days;
         $this->leadTimeStdDevDays = $link->lead_time_std_dev_days === null ? '' : (string) $link->lead_time_std_dev_days;
         $this->minimumOrderQuantity = (string) $link->minimum_order_quantity;
@@ -98,7 +102,7 @@ class Products extends Component
     private function clearForm(): void
     {
         $this->reset([
-            'showForm', 'editingId', 'productId', 'supplierSku', 'unitCost', 'leadTimeDays',
+            'showForm', 'editingId', 'productId', 'supplierSku', 'unitCost', 'orderCost', 'leadTimeDays',
             'leadTimeStdDevDays', 'minimumOrderQuantity', 'orderMultiple', 'isPreferred', 'isActive',
         ]);
 
@@ -121,6 +125,7 @@ class Products extends Component
             ],
             'supplierSku' => ['nullable', 'string', 'max:255'],
             'unitCost' => ['nullable', 'numeric', 'min:0', 'max:9999999999'],
+            'orderCost' => ['nullable', 'numeric', 'min:0', 'max:9999999999'],
             'leadTimeDays' => ['required', 'integer', 'min:1', 'max:365'],
             'leadTimeStdDevDays' => ['nullable', 'integer', 'min:0', 'max:180'],
             'minimumOrderQuantity' => ['required', 'integer', 'min:1', 'max:1000000'],
@@ -164,6 +169,7 @@ class Products extends Component
             $link->fill([
                 'supplier_sku' => $data['supplierSku'] ?: null,
                 'unit_cost' => $data['unitCost'] === '' || $data['unitCost'] === null ? null : $data['unitCost'],
+                'order_cost' => $data['orderCost'] === '' || $data['orderCost'] === null ? null : $data['orderCost'],
                 'lead_time_days' => (int) $data['leadTimeDays'],
                 'lead_time_std_dev_days' => $data['leadTimeStdDevDays'] === '' || $data['leadTimeStdDevDays'] === null
                     ? null : (int) $data['leadTimeStdDevDays'],

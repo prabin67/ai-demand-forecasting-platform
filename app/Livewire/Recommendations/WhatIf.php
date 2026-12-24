@@ -32,6 +32,14 @@ class WhatIf extends Component
 
     public $coverWeeks;
 
+    // Cost of one order and yearly holding cost (% of unit cost). A blank order cost means
+    // orders are sized by weeks of cover, as before. Untyped like the fields above.
+    /** @var float|int|string|null */
+    public $orderCost = '';
+
+    /** @var float|int|string|null */
+    public $holdingRate = '';
+
     public function mount(ReorderRecommendation $recommendation): void
     {
         $this->authorize('reorder.view');
@@ -54,6 +62,27 @@ class WhatIf extends Component
         $this->leadStdDays = $rec->lead_time_std_days;
         $this->demandChange = 0;
         $this->coverWeeks = (int) ($rule?->cover_weeks ?? config('inventory.default_cover_weeks'));
+
+        $orderCost = $rec->order_cost ?? $this->source($rec)->order_cost ?? config('inventory.default_order_cost');
+        $this->orderCost = is_numeric($orderCost) && (float) $orderCost > 0 ? round((float) $orderCost, 2) : '';
+
+        $this->holdingRate = round(
+            (float) ($rec->holding_cost_rate ?? config('inventory.default_holding_rate', 0.2)) * 100,
+            1,
+        );
+    }
+
+    private function source(ReorderRecommendation $rec): ?SupplierProduct
+    {
+        if ($rec->supplier_id === null) {
+            return null;
+        }
+
+        return SupplierProduct::query()
+            ->where('organization_id', $rec->organization_id)
+            ->where('supplier_id', $rec->supplier_id)
+            ->where('product_id', $rec->product_id)
+            ->first();
     }
 
     public function render(): View
@@ -75,11 +104,7 @@ class WhatIf extends Component
             ]);
         }
 
-        $source = $rec->supplier_id === null ? null : SupplierProduct::query()
-            ->where('organization_id', $rec->organization_id)
-            ->where('supplier_id', $rec->supplier_id)
-            ->where('product_id', $rec->product_id)
-            ->first();
+        $source = $this->source($rec);
 
         $minimum = (int) ($source?->minimum_order_quantity ?? 1);
         $multiple = $source?->order_multiple !== null ? (int) $source->order_multiple : null;
@@ -94,6 +119,16 @@ class WhatIf extends Component
         $scaled = array_map(fn (float $value) => $value * $factor, $weekly);
         $std = $rec->demand_std * $factor;
 
+        $cost = $source?->unit_cost ?? $rec->product->unit_cost;
+        $unitCost = $cost === null ? null : (float) $cost;
+
+        // Orders are sized by cost only when there is an order cost and a unit cost to hold stock at.
+        $orderCost = is_numeric($this->orderCost) && (float) $this->orderCost > 0
+            ? min(1_000_000_000.0, (float) $this->orderCost)
+            : null;
+        $holdingRate = $this->number($this->holdingRate, (float) config('inventory.default_holding_rate', 0.2) * 100, 0, 100) / 100;
+        $holdingPerUnit = $unitCost === null ? null : $holdingRate * $unitCost;
+
         $run = fn (float $level) => ReorderCalculator::calculate(
             weekly: $scaled,
             weeklyStd: $std,
@@ -104,21 +139,25 @@ class WhatIf extends Component
             coverWeeks: $cover,
             minimum: $minimum,
             multiple: $multiple,
+            orderCost: $orderCost,
+            holdingPerUnit: $holdingPerUnit,
         );
 
         $scenario = $run($serviceLevel);
 
-        $cost = $source?->unit_cost ?? $rec->product->unit_cost;
-        $unitCost = $cost === null ? null : (float) $cost;
-
         $tradeoff = collect([0.90, 0.95, 0.975, 0.99, 0.995])->map(function (float $level) use ($run, $unitCost) {
             $result = $run($level);
+
+            $yearly = $result['annual_ordering_cost'] === null
+                ? null
+                : $result['annual_ordering_cost'] + $result['annual_holding_cost'];
 
             return [
                 'level' => rtrim(rtrim(number_format($level * 100, 1), '0'), '.').'%',
                 'safety_stock' => number_format($result['safety_stock'], 0),
                 'reorder_point' => number_format($result['reorder_point'], 0),
                 'value' => $unitCost === null ? '—' : number_format($result['safety_stock'] * $unitCost, 0),
+                'yearly_cost' => $yearly === null ? '—' : number_format($yearly, 0),
             ];
         })->all();
 
@@ -185,6 +224,19 @@ class WhatIf extends Component
 
         if ($unitCost !== null) {
             $rows[] = $row('Safety stock value ('.config('foresight.currency').')', $rec->safety_stock * $unitCost, $s['safety_stock'] * $unitCost);
+        }
+
+        if ($s['economic_order_quantity'] !== null) {
+            $currency = config('foresight.currency');
+            $baseTotal = $rec->annual_ordering_cost === null || $rec->annual_holding_cost === null
+                ? null
+                : $rec->annual_ordering_cost + $rec->annual_holding_cost;
+
+            $rows[] = $row('Economic order quantity', $rec->economic_order_quantity, $s['economic_order_quantity']);
+            $rows[] = $row('Order cycle (weeks)', null, $s['order_cycle_weeks'], 1);
+            $rows[] = $row("Yearly ordering cost ({$currency})", $rec->annual_ordering_cost, $s['annual_ordering_cost']);
+            $rows[] = $row("Yearly holding cost ({$currency})", $rec->annual_holding_cost, $s['annual_holding_cost']);
+            $rows[] = $row("Yearly total ({$currency})", $baseTotal, $s['annual_ordering_cost'] + $s['annual_holding_cost']);
         }
 
         return $rows;

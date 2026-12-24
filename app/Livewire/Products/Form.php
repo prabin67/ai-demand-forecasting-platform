@@ -39,6 +39,9 @@ class Form extends Component
 
     public string $cover_weeks = '';
 
+    // Yearly cost of holding stock, as a percentage of unit cost.
+    public string $holding_rate = '';
+
     public function mount(?Product $product = null): void
     {
         $this->authorize('products.manage');
@@ -61,6 +64,10 @@ class Form extends Component
                 : rtrim(rtrim(number_format($rule->service_level * 100, 1, '.', ''), '0'), '.');
 
             $this->cover_weeks = $rule?->cover_weeks === null ? '' : (string) $rule->cover_weeks;
+
+            $this->holding_rate = $rule?->holding_cost_rate === null
+                ? ''
+                : rtrim(rtrim(number_format($rule->holding_cost_rate * 100, 1, '.', ''), '0'), '.');
         }
     }
 
@@ -88,6 +95,7 @@ class Form extends Component
             'is_active' => ['boolean'],
             'service_level' => ['nullable', 'numeric', 'between:50,99.9'],
             'cover_weeks' => ['nullable', 'integer', 'between:0,52'],
+            'holding_rate' => ['nullable', 'numeric', 'between:0.1,100'],
         ];
     }
 
@@ -99,6 +107,7 @@ class Form extends Component
             'service_level.between' => 'Use a service level from 50 to 99.9 percent, or leave it blank.',
             'cover_weeks.between' => 'Use a whole number of weeks from 0 to 52, or leave it blank.',
             'cover_weeks.integer' => 'Use a whole number of weeks, or leave it blank.',
+            'holding_rate.between' => 'Use a yearly holding cost from 0.1 to 100 percent of unit cost, or leave it blank.',
         ];
     }
 
@@ -135,12 +144,15 @@ class Form extends Component
     {
         $level = $this->service_level === '' ? null : round((float) $this->service_level / 100, 4);
         $cover = $this->cover_weeks === '' ? null : (int) $this->cover_weeks;
+        $rate = $this->holding_rate === '' ? null : round((float) $this->holding_rate / 100, 4);
 
         $rule = ReorderRule::query()->where('product_id', $product->id)->first();
 
         $oldLevel = $rule?->service_level === null ? null : round($rule->service_level * 100, 1);
         $newLevel = $level === null ? null : round($level * 100, 1);
         $oldCover = $rule?->cover_weeks;
+        $oldRate = $rule?->holding_cost_rate === null ? null : round($rule->holding_cost_rate * 100, 1);
+        $newRate = $rate === null ? null : round($rate * 100, 1);
 
         $changes = [];
 
@@ -152,16 +164,20 @@ class Form extends Component
             $changes['cover_weeks'] = [$oldCover, $cover];
         }
 
+        if ($oldRate !== $newRate) {
+            $changes['holding_cost_rate'] = [$oldRate, $newRate];
+        }
+
         if ($changes === []) {
             return;
         }
 
-        if ($level === null && $cover === null) {
+        if ($level === null && $cover === null && $rate === null) {
             $rule?->delete();
         } else {
             $rule ??= new ReorderRule;
             $rule->product_id = $product->id;
-            $rule->fill(['service_level' => $level, 'cover_weeks' => $cover]);
+            $rule->fill(['service_level' => $level, 'cover_weeks' => $cover, 'holding_cost_rate' => $rate]);
             $rule->save();
         }
 
@@ -179,6 +195,7 @@ class Form extends Component
             'categories' => Category::orderBy('name')->get(),
             'defaultServiceLevel' => round((float) config('inventory.default_service_level') * 100, 1),
             'defaultCoverWeeks' => (int) config('inventory.default_cover_weeks'),
+            'defaultHoldingRate' => round((float) config('inventory.default_holding_rate', 0.2) * 100, 1),
         ]);
     }
 }

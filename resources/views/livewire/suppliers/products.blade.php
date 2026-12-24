@@ -50,6 +50,11 @@
                     <flux:input wire:model="supplierSku" label="Supplier's own code" />
                 </div>
 
+                <div class="grid gap-5 sm:grid-cols-3">
+                    <flux:input wire:model="orderCost" type="number" step="0.01" min="0" label="Cost per order"
+                                description="What each order with this supplier costs you (shipping, handling, admin). Blank uses the default. Used to size orders by cost." />
+                </div>
+
                 <div class="flex flex-wrap gap-8">
                     <flux:switch wire:model="isPreferred" label="Preferred for this product"
                                  description="Replaces any other preferred supplier for it." />
@@ -73,6 +78,7 @@
                     <th class="px-4 py-3 text-right font-medium">Minimum</th>
                     <th class="px-4 py-3 text-right font-medium">Multiple</th>
                     <th class="px-4 py-3 text-right font-medium">Unit cost</th>
+                    <th class="px-4 py-3 text-right font-medium">Cost per order</th>
                     <th class="px-4 py-3 font-medium">Status</th>
                     <th class="px-4 py-3"></th>
                 </tr>
@@ -94,6 +100,9 @@
                         <td class="px-4 py-3 text-right tabular-nums">{{ $link->order_multiple ?? '—' }}</td>
                         <td class="px-4 py-3 text-right tabular-nums">
                             {{ $link->unit_cost === null ? '—' : number_format((float) $link->unit_cost, 2) }}
+                        </td>
+                        <td class="px-4 py-3 text-right tabular-nums">
+                            {{ $link->order_cost === null ? '—' : number_format((float) $link->order_cost, 2) }}
                         </td>
                         <td class="px-4 py-3">
                             @if ($link->is_preferred)
@@ -117,7 +126,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="px-4 py-12 text-center text-zinc-500">No products linked to this supplier yet.</td>
+                        <td colspan="8" class="px-4 py-12 text-center text-zinc-500">No products linked to this supplier yet.</td>
                     </tr>
                 @endforelse
             </tbody>

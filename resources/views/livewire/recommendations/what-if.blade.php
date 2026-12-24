@@ -57,7 +57,26 @@
                     wire:model.live.debounce.500ms="coverWeeks"
                     type="number" step="1" min="0" max="52"
                     label="Weeks of cover to buy"
+                    description="Used when there is no cost per order below."
                 />
+
+                <div class="space-y-4 border-t border-zinc-200 pt-4 dark:border-zinc-700">
+                    <flux:heading size="sm">Cost of ordering</flux:heading>
+
+                    <flux:input
+                        wire:model.live.debounce.500ms="orderCost"
+                        type="number" step="0.01" min="0"
+                        label="Cost per order"
+                        description="Shipping, handling and admin each time an order is placed, in your currency. Blank sizes orders by weeks of cover instead."
+                    />
+
+                    <flux:input
+                        wire:model.live.debounce.500ms="holdingRate"
+                        type="number" step="0.5" min="0" max="100"
+                        label="Holding cost per year (% of unit cost)"
+                        description="What it costs to keep a unit in stock for a year."
+                    />
+                </div>
 
                 <flux:button variant="ghost" wire:click="resetScenario">Reset to current plan</flux:button>
             </div>
@@ -86,6 +105,28 @@
                     </table>
                 </div>
 
+                @if ($scenario['economic_order_quantity'] !== null)
+                    <div class="rounded-lg border border-zinc-200 p-4 text-sm dark:border-zinc-700">
+                        <flux:heading size="sm" class="mb-1">Order size by cost</flux:heading>
+                        <p>
+                            The cheapest order size over a year is about
+                            <span class="font-semibold tabular-nums">{{ number_format($scenario['economic_order_quantity'], 0) }}</span>
+                            units, which is
+                            <span class="font-semibold tabular-nums">{{ number_format($scenario['order_cycle_weeks'], 1) }}</span>
+                            weeks of demand. A smaller order means paying for orders more often; a larger one means holding more stock.
+                            Yearly cost at that size:
+                            <span class="font-semibold tabular-nums">{{ config('foresight.currency') }} {{ number_format($scenario['annual_ordering_cost'] + $scenario['annual_holding_cost'], 0) }}</span>
+                            ({{ number_format($scenario['annual_ordering_cost'], 0) }} ordering, {{ number_format($scenario['annual_holding_cost'], 0) }} holding, including safety stock).
+                            The supplier's minimum and multiple can make the real order larger.
+                        </p>
+                    </div>
+                @else
+                    <p class="text-xs text-zinc-500">
+                        Orders are sized by weeks of cover. Enter a cost per order (and make sure the product has a unit cost)
+                        to size them by cost instead.
+                    </p>
+                @endif
+
                 <p class="text-xs text-zinc-500">
                     Stock position is held at {{ $assumptions['position'] }}, as it was when this recommendation was generated.
                     Supplier minimum order: {{ $assumptions['minimum'] }}{{ $assumptions['multiple'] ? ', in multiples of '.$assumptions['multiple'] : '' }}.
@@ -93,7 +134,10 @@
 
                 <div>
                     <flux:heading size="lg" class="mb-1">What a higher service level costs</flux:heading>
-                    <flux:text size="sm" class="mb-2">With the other assumptions as set on the left.</flux:text>
+                    <flux:text size="sm" class="mb-2">
+                        With the other assumptions as set on the left. Yearly cost is ordering plus holding, safety stock included;
+                        it appears when a cost per order is set. It does not include the cost of running out.
+                    </flux:text>
 
                     <div class="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-700">
                         <table class="w-full text-sm">
@@ -103,6 +147,7 @@
                                     <th class="px-4 py-2 text-right font-medium">Safety stock</th>
                                     <th class="px-4 py-2 text-right font-medium">Reorder point</th>
                                     <th class="px-4 py-2 text-right font-medium">Safety stock value ({{ config('foresight.currency') }})</th>
+                                    <th class="px-4 py-2 text-right font-medium">Yearly cost ({{ config('foresight.currency') }})</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
@@ -112,6 +157,7 @@
                                         <td class="px-4 py-2 text-right tabular-nums">{{ $line['safety_stock'] }}</td>
                                         <td class="px-4 py-2 text-right tabular-nums">{{ $line['reorder_point'] }}</td>
                                         <td class="px-4 py-2 text-right tabular-nums">{{ $line['value'] }}</td>
+                                        <td class="px-4 py-2 text-right tabular-nums">{{ $line['yearly_cost'] }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>

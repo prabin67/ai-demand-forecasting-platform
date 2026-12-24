@@ -47,8 +47,9 @@
             <div>
                 <flux:heading size="lg">Planning</flux:heading>
                 <flux:text size="sm">
-                    Leave blank to use your organization's defaults: {{ $defaultServiceLevel }}% service level and
-                    {{ $defaultCoverWeeks }} weeks of cover. Changes apply the next time a forecast is run.
+                    Leave blank to use your organization's defaults: {{ $defaultServiceLevel }}% service level,
+                    {{ $defaultCoverWeeks }} weeks of cover and {{ $defaultHoldingRate }}% yearly holding cost.
+                    Changes apply the next time a forecast is run.
                 </flux:text>
             </div>
 
@@ -72,7 +73,18 @@
                     min="0"
                     max="52"
                     placeholder="{{ $defaultCoverWeeks }}"
-                    description="How many weeks of demand to buy beyond the reorder point."
+                    description="How many weeks of demand to buy beyond the reorder point. Used when no cost per order is set."
+                />
+
+                <flux:input
+                    wire:model="holding_rate"
+                    label="Holding cost override (% a year)"
+                    type="number"
+                    step="0.5"
+                    min="0.1"
+                    max="100"
+                    placeholder="{{ $defaultHoldingRate }}"
+                    description="What it costs to keep a unit in stock for a year, as a share of its unit cost. Used to size orders by cost."
                 />
             </div>
         </div>
