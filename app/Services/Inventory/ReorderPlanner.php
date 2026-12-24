@@ -82,6 +82,7 @@ class ReorderPlanner
                 ->get([
                     'sp.product_id', 'sp.supplier_id', 'sp.lead_time_days',
                     'sp.lead_time_std_dev_days', 'sp.minimum_order_quantity', 'sp.order_multiple',
+                    'sp.unit_cost', 'sp.order_cost',
                 ])
                 ->unique('product_id')
                 ->keyBy('product_id');
@@ -90,6 +91,16 @@ class ReorderPlanner
                 ->where('organization_id', $orgId)
                 ->get()
                 ->keyBy('product_id');
+
+            $unitCosts = DB::table('products')
+                ->where('organization_id', $orgId)
+                ->pluck('unit_cost', 'id');
+
+            // Cost-based ordering is off until an order cost is known (here or per supplier).
+            $defaultOrderCost = is_numeric(config('inventory.default_order_cost'))
+                ? (float) config('inventory.default_order_cost')
+                : null;
+            $defaultHoldingRate = (float) config('inventory.default_holding_rate', 0.2);
 
             $counts = array_fill_keys(array_map(fn (StockRisk $r) => $r->value, StockRisk::cases()), 0);
             $rows = [];
@@ -128,6 +139,12 @@ class ReorderPlanner
                 $onOrder = (float) ($level?->on_order ?? 0) + (float) $drafted->get($productId, 0);
                 $position = $onHand - $reserved + $onOrder;
 
+                $orderCost = $source?->order_cost !== null ? (float) $source->order_cost : $defaultOrderCost;
+                $holdingRate = $rule?->holding_cost_rate !== null ? (float) $rule->holding_cost_rate : $defaultHoldingRate;
+                $unitCost = $source?->unit_cost !== null
+                    ? (float) $source->unit_cost
+                    : (float) ($unitCosts->get($productId) ?? 0);
+
                 $calc = ReorderCalculator::calculate(
                     weekly: $weekly,
                     weeklyStd: (float) $item->demand_std,
@@ -138,6 +155,8 @@ class ReorderPlanner
                     coverWeeks: $coverWeeks,
                     minimum: $minimum,
                     multiple: $multiple,
+                    orderCost: $orderCost,
+                    holdingPerUnit: $holdingRate * $unitCost,
                 );
 
                 $weeklyStd = (float) $item->demand_std;
@@ -176,6 +195,11 @@ class ReorderPlanner
                     'stockout_risk' => round($risk, 4),
                     'days_of_cover' => $cover === null ? null : round($cover, 1),
                     'recommended_quantity' => $quantity,
+                    'economic_order_quantity' => $calc['economic_order_quantity'] === null ? null : round($calc['economic_order_quantity'], 3),
+                    'order_cost' => $calc['economic_order_quantity'] === null ? null : round((float) $orderCost, 2),
+                    'holding_cost_rate' => $calc['economic_order_quantity'] === null ? null : round($holdingRate, 4),
+                    'annual_ordering_cost' => $calc['annual_ordering_cost'] === null ? null : round($calc['annual_ordering_cost'], 2),
+                    'annual_holding_cost' => $calc['annual_holding_cost'] === null ? null : round($calc['annual_holding_cost'], 2),
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];

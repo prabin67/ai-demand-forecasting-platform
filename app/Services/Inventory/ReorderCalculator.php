@@ -25,6 +25,8 @@ class ReorderCalculator
         int $coverWeeks,
         int $minimum = 1,
         ?int $multiple = null,
+        ?float $orderCost = null,
+        ?float $holdingPerUnit = null,
     ): array {
         if ($weekly === []) {
             throw new InvalidArgumentException('A forecast is needed to calculate reorder numbers.');
@@ -44,7 +46,31 @@ class ReorderCalculator
 
         $safetyStock = Normal::quantile($serviceLevel) * $sigma;
         $reorderPoint = $leadTimeDemand + $safetyStock;
-        $orderUpTo = $reorderPoint + $horizonMean * $coverWeeks;
+
+        // With an order cost and a holding cost the order size comes from the economic order
+        // quantity (rounded to the supplier's minimum and multiple) instead of a fixed number of weeks.
+        $cycleWeeks = (float) $coverWeeks;
+        $economic = null;
+        $annualOrdering = null;
+        $annualHolding = null;
+
+        if ($orderCost !== null && $holdingPerUnit !== null && $horizonMean > 0) {
+            $economic = OrderCost::eoq($horizonMean * 52, $orderCost, $holdingPerUnit);
+
+            if ($economic !== null) {
+                $lot = (float) InventoryMath::orderQuantity($economic, $minimum, $multiple);
+                $cycleWeeks = min(
+                    (float) config('inventory.max_cycle_weeks', 26),
+                    max((float) config('inventory.min_cycle_weeks', 1), $lot / $horizonMean),
+                );
+
+                $costs = OrderCost::annualCosts($horizonMean * 52, $cycleWeeks * $horizonMean, $orderCost, $holdingPerUnit, $safetyStock);
+                $annualOrdering = $costs['ordering'];
+                $annualHolding = $costs['holding'];
+            }
+        }
+
+        $orderUpTo = $reorderPoint + $horizonMean * $cycleWeeks;
 
         $risk = InventoryMath::stockoutRisk($position, $leadTimeDemand, $sigma);
 
@@ -66,6 +92,10 @@ class ReorderCalculator
             'risk_level' => self::classify($position, $reorderPoint, $risk),
             'days_of_cover' => $cover,
             'recommended_quantity' => $quantity,
+            'economic_order_quantity' => $economic,
+            'order_cycle_weeks' => $economic === null ? null : $cycleWeeks,
+            'annual_ordering_cost' => $annualOrdering,
+            'annual_holding_cost' => $annualHolding,
         ];
     }
 

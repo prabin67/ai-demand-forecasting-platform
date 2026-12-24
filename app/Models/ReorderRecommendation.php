@@ -38,6 +38,11 @@ class ReorderRecommendation extends Model
             'stockout_risk' => 'float',
             'days_of_cover' => 'float',
             'recommended_quantity' => 'float',
+            'economic_order_quantity' => 'float',
+            'order_cost' => 'float',
+            'holding_cost_rate' => 'float',
+            'annual_ordering_cost' => 'float',
+            'annual_holding_cost' => 'float',
             'decided_at' => 'datetime',
             'explained_at' => 'datetime',
         ];
