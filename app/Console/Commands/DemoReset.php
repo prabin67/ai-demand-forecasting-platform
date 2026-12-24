@@ -60,7 +60,7 @@ class DemoReset extends Command
 
         $this->step('Importing the sales file', fn () => $this->importSales($user));
 
-        foreach (['demo:stock', 'demo:suppliers', 'forecast:run', 'inventory:plan', 'demo:rebalance', 'inventory:plan'] as $command) {
+        foreach (['demo:stock', 'demo:suppliers', 'forecast:calibrate', 'forecast:run', 'inventory:plan', 'demo:rebalance', 'inventory:plan'] as $command) {
             $this->step("Running {$command}", fn () => $this->call($command));
         }
 

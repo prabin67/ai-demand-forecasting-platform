@@ -37,7 +37,7 @@ class Backtest
     public const MIN_TRAIN = 12;
 
     /** z-score for an 80% interval (same value the engine uses). */
-    public const Z_80 = 1.2816;
+    public const Z_80 = IntervalCurve::Z_80;
 
     /** The name under which the app's own per-product choice is scored next to the single methods. */
     public const APP_SELECTION = 'app_selection';
@@ -311,7 +311,8 @@ class Backtest
      * by its sigma, and keeps the $level quantile (split-conformal rank). Multiplying
      * sigma by that number gives an interval that caught $level of the past errors.
      * A method or horizon with fewer than $minimum errors gets no entry, and the
-     * caller should fall back to the flat z.
+     * caller should fall back to the flat z. The curve is smoothed across weeks and
+     * never narrows with distance, so what is checked here is what would be used.
      *
      * @param  list<BacktestCase>  $cases
      * @param  list<string>  $methods
@@ -339,9 +340,39 @@ class Backtest
                     $result[$name][$h + 1] = $this->quantile($scores, $level);
                 }
             }
+
+            if (isset($result[$name])) {
+                $result[$name] = $this->shape($result[$name]);
+            }
         }
 
         return $result;
+    }
+
+    /**
+     * A measured curve is noisy from one week to the next, and an interval should
+     * not get narrower with distance. Each week is averaged with its neighbours,
+     * then held at the widest value seen so far.
+     *
+     * @param  array<int, float>  $curve  week ahead => multiple of sigma
+     * @return array<int, float>
+     */
+    private function shape(array $curve): array
+    {
+        ksort($curve);
+        $weeks = array_keys($curve);
+        $values = array_values($curve);
+        $last = count($values) - 1;
+        $widest = 0.0;
+        $shaped = [];
+
+        foreach ($weeks as $i => $week) {
+            $near = array_slice($values, max(0, $i - 1), min($last, $i + 1) - max(0, $i - 1) + 1);
+            $widest = max($widest, array_sum($near) / count($near));
+            $shaped[$week] = $widest;
+        }
+
+        return $shaped;
     }
 
     /**

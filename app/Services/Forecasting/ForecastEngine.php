@@ -21,9 +21,6 @@ class ForecastEngine
     /** Training periods needed on top of the holdout. */
     private const MIN_TRAIN_PERIODS = 12;
 
-    /** z-score for an 80% prediction interval. */
-    private const Z_80 = 1.2816;
-
     /** @var array<ForecastMethod>|null */
     private ?array $resolved = null;
 
@@ -107,6 +104,7 @@ class ForecastEngine
         $horizon = $run->horizon_periods;
         // Selection window + test window + enough training before them.
         $minHistory = 2 * $holdout + self::MIN_TRAIN_PERIODS;
+        $curve = $this->curve($run->organization_id, $holdout);
 
         $productRows = [];
         $forecastRows = [];
@@ -157,6 +155,7 @@ class ForecastEngine
             for ($h = 0; $h < $horizon; $h++) {
                 $periodStart = $lastWeek->addWeeks($h + 1);
                 $quantity = max(0.0, $forecast[$h]);
+                $z = $curve->z($h + 1);
 
                 $forecastRows[] = [
                     'organization_id' => $run->organization_id,
@@ -167,8 +166,8 @@ class ForecastEngine
                     'period_end' => $periodStart->addDays(6)->toDateString(),
                     'model' => $method->name(),
                     'forecast_quantity' => round($quantity, 3),
-                    'lower_bound' => round(max(0.0, $quantity - self::Z_80 * $rmse), 3),
-                    'upper_bound' => round($quantity + self::Z_80 * $rmse, 3),
+                    'lower_bound' => round(max(0.0, $quantity - $z * $rmse), 3),
+                    'upper_bound' => round($quantity + $z * $rmse, 3),
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];
@@ -212,6 +211,7 @@ class ForecastEngine
             'parameters' => [
                 'methods' => array_map(fn (ForecastMethod $m) => $m->name(), $this->methods()),
                 'interval' => 0.8,
+                'interval_calibration_id' => $curve->calibrationId,
                 'python_service' => $this->pythonStatus,
                 'selection' => 'lowest mean MAE over '.config('forecasting.selection.windows', 3).' windows of '.config('forecasting.selection.length', 12).' weeks, '.config('forecasting.selection.step', 4).' weeks apart, all before the latest 8',
                 'evaluation' => 'latest 8 weeks, never used to choose the method',
@@ -267,12 +267,29 @@ class ForecastEngine
         ];
     }
 
-    private function selector(): MethodSelector
+    public function selector(): MethodSelector
     {
         return new MethodSelector(
             (int) config('forecasting.selection.windows', 3),
             (int) config('forecasting.selection.length', 12),
             (int) config('forecasting.selection.step', 4),
         );
+    }
+
+    private function curve(int $organizationId, int $holdout): IntervalCurve
+    {
+        $row = DB::table('interval_calibrations')
+            ->where('organization_id', $organizationId)
+            ->where('holdout_periods', $holdout)
+            ->orderByDesc('id')
+            ->first();
+
+        if ($row === null) {
+            return IntervalCurve::flat();
+        }
+
+        $stored = json_decode((string) $row->multipliers, true);
+
+        return is_array($stored) ? IntervalCurve::from($stored, (int) $row->id) : IntervalCurve::flat();
     }
 }
