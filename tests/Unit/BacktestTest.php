@@ -176,3 +176,100 @@ test('each selection rule is scored as a row of its own, on the forecast of the 
         ->and($cases[0]['forecasts']['select_3x8'])->toBe($cases[0]['forecasts']['seasonal_naive'])
         ->and($cases[0]['sigmas']['select_3x8'])->toBe($cases[0]['sigmas']['seasonal_naive']);
 });
+
+/** One forecast of 10 for demand of 10, with two methods that are off by the given amounts. */
+function twoMethodBacktestCase(int $origin, int $product, float $errorA, float $errorB): array
+{
+    return [
+        'product' => $product,
+        'origin' => $origin,
+        'actual' => [10.0],
+        'scale' => null,
+        'forecasts' => ['a' => [10.0 + $errorA], 'b' => [10.0 + $errorB]],
+        'sigmas' => ['a' => 1.0, 'b' => 1.0],
+        'choices' => [],
+    ];
+}
+
+/** Ten origins: "a" is the better candidate on the older ones, "b" on the newest and in between. */
+function finalTestCases(): array
+{
+    $cases = [];
+
+    foreach (range(0, 9) as $origin) {
+        foreach (range(1, 5) as $product) {
+            [$a, $b] = match (true) {
+                $origin <= 2 => [5.0, 1.0],
+                $origin <= 4 => [9.0, 1.0],
+                default => [1.0, 5.0],
+            };
+
+            $cases[] = twoMethodBacktestCase($origin, $product, $a, $b);
+        }
+    }
+
+    return $cases;
+}
+
+test('the final test chooses on the older origins and scores the newest ones afterwards', function () {
+    $result = (new Backtest)->finalTest(finalTestCases(), ['a', 'b'], ['b'], step: 4, horizon: 12);
+
+    // Origins 0-2 are scored, 3-4 are skipped, 5-9 decide.
+    expect($result['test_origins'])->toBe(3)
+        ->and($result['skipped_origins'])->toBe(2)
+        ->and($result['choice_origins'])->toBe(5)
+        ->and($result['test_cases'])->toBe(15)
+        ->and($result['choice_cases'])->toBe(25)
+        ->and($result['chosen'])->toBe('a')
+        ->and($result['candidates']['a']['wape']['mean'])->toEqualWithDelta(0.1, 1e-9)
+        ->and($result['candidates']['b']['wape']['mean'])->toEqualWithDelta(0.5, 1e-9)
+        // On the newest origins the chosen candidate is worse than the reference, and it is reported as it is.
+        ->and($result['test']['a']['wape']['mean'])->toEqualWithDelta(0.5, 1e-9)
+        ->and($result['test']['b']['wape']['mean'])->toEqualWithDelta(0.1, 1e-9)
+        ->and(array_keys($result['test']))->toBe(['a', 'b']);
+});
+
+test('nothing in the newest origins or the skipped ones changes the choice', function () {
+    $backtest = new Backtest;
+    $before = $backtest->finalTest(finalTestCases(), ['a', 'b'], [], step: 4, horizon: 12);
+
+    $changed = array_map(function (array $case): array {
+        if ($case['origin'] <= 4) {
+            $case['forecasts']['a'] = [510.0];
+            $case['forecasts']['b'] = [10.0];
+        }
+
+        return $case;
+    }, finalTestCases());
+
+    $after = $backtest->finalTest($changed, ['a', 'b'], [], step: 4, horizon: 12);
+
+    expect($after['chosen'])->toBe($before['chosen'])
+        ->and($after['candidates'])->toBe($before['candidates'])
+        ->and(array_keys($after['test']))->toBe(['a']);
+});
+
+test('on a tie the candidate listed first is chosen for the final test', function () {
+    $cases = [];
+
+    foreach (range(0, 9) as $origin) {
+        foreach (range(1, 3) as $product) {
+            $cases[] = twoMethodBacktestCase($origin, $product, 2.0, 2.0);
+        }
+    }
+
+    $backtest = new Backtest;
+
+    expect($backtest->finalTest($cases, ['b', 'a'], [], step: 4, horizon: 12)['chosen'])->toBe('b')
+        ->and($backtest->finalTest($cases, ['a', 'b'], [], step: 4, horizon: 12)['chosen'])->toBe('a');
+});
+
+test('the final test needs origins to split, candidates to choose from, and lists each row once', function () {
+    $backtest = new Backtest;
+    $three = array_map(fn (int $origin): array => twoMethodBacktestCase($origin, 1, 1.0, 2.0), range(0, 2));
+
+    expect($backtest->finalTest($three, ['a', 'b'], [], step: 4, horizon: 12))->toBeNull()
+        ->and($backtest->finalTest([], ['a'], [], step: 4, horizon: 12))->toBeNull()
+        ->and($backtest->finalTest(finalTestCases(), [], [], step: 4, horizon: 12))->toBeNull()
+        ->and(array_keys($backtest->finalTest(finalTestCases(), ['a', 'b'], ['a', 'b'], step: 4, horizon: 12)['test']))->toBe(['a', 'b']);
+});

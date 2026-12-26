@@ -390,24 +390,14 @@ class Backtest
      */
     public function calibrationCheck(array $cases, array $methods, int $step, int $horizon, float $level = 0.8): ?array
     {
-        if ($cases === []) {
+        $split = $this->split($cases, $step, $horizon);
+
+        if ($split === null) {
             return null;
         }
 
-        $last = max(array_column($cases, 'origin'));
-        $testOrigins = max(1, intdiv($last + 1, 3));
-        // Origin k forecasts weeks that end k x step weeks before the data ends. The
-        // oldest scoring origin starts its forecast window $horizon weeks further
-        // back than the newest one's end, so calibration origins must lie at least
-        // ceil(horizon / step) origins beyond the scoring ones.
-        $firstCalibration = $testOrigins - 1 + intdiv($horizon + $step - 1, $step);
-
-        $test = array_values(array_filter($cases, fn (array $case): bool => $case['origin'] < $testOrigins));
-        $older = array_values(array_filter($cases, fn (array $case): bool => $case['origin'] >= $firstCalibration));
-
-        if ($test === [] || $older === []) {
-            return null;
-        }
+        $test = $split['test'];
+        $older = $split['older'];
 
         $multipliers = $this->calibrate($older, $methods, $horizon, $level);
         $result = [];
@@ -428,11 +418,107 @@ class Backtest
         }
 
         return [
-            'test_origins' => $testOrigins,
-            'calibration_origins' => $last + 1 - $firstCalibration,
+            'test_origins' => $split['test_origins'],
+            'calibration_origins' => $split['last'] + 1 - $split['first_older'],
             'test_cases' => count($test),
             'calibration_cases' => count($older),
             'methods' => $result,
+        ];
+    }
+
+    /**
+     * A final test that nothing was chosen or learned from. The newest origins are
+     * kept aside. Each candidate (a single method, or a rule for choosing a method
+     * per product) is scored on the older origins only, the best one is picked, and
+     * only then are the newest origins scored, once. Origins between the two groups
+     * are skipped, so no week that the newest origins forecast was seen when choosing.
+     * This is the same split the interval calibration uses.
+     *
+     * The references (other single methods, the rule the app uses) are scored on the
+     * newest origins next to the chosen candidate, for comparison. They play no part
+     * in the choice. On a tie the candidate listed first is chosen.
+     *
+     * Returns null when the origins cannot be split that way, or no candidate has a score.
+     *
+     * @param  list<BacktestCase>  $cases  already restricted to comparable cases
+     * @param  list<string>  $candidates  rows to choose from, in order of preference
+     * @param  list<string>  $references  rows also reported on the newest origins
+     * @return array{test_origins: int, choice_origins: int, skipped_origins: int, test_cases: int, choice_cases: int, candidates: array<string, array{wape: Spread, mase: Spread, coverage: float|null}>, chosen: string, test: array<string, array{wape: Spread, mase: Spread, coverage: float|null}>}|null
+     */
+    public function finalTest(array $cases, array $candidates, array $references, int $step, int $horizon): ?array
+    {
+        $split = $this->split($cases, $step, $horizon);
+
+        if ($split === null || $candidates === []) {
+            return null;
+        }
+
+        $choice = $this->summarise($split['older'], $candidates);
+        $chosen = null;
+        $best = INF;
+
+        foreach ($candidates as $name) {
+            $error = $choice[$name]['wape']['mean'];
+
+            // Strictly lower, so on a tie the candidate listed first keeps the win.
+            if ($error !== null && $error < $best) {
+                $chosen = $name;
+                $best = $error;
+            }
+        }
+
+        if ($chosen === null) {
+            return null;
+        }
+
+        // Scored only now that the choice is made.
+        $rows = array_values(array_unique([$chosen, ...$references]));
+
+        return [
+            'test_origins' => $split['test_origins'],
+            'choice_origins' => $split['last'] + 1 - $split['first_older'],
+            'skipped_origins' => $split['first_older'] - $split['test_origins'],
+            'test_cases' => count($split['test']),
+            'choice_cases' => count($split['older']),
+            'candidates' => $choice,
+            'chosen' => $chosen,
+            'test' => $this->summarise($split['test'], $rows),
+        ];
+    }
+
+    /**
+     * The newest third of the origins are for scoring; the older ones may be learned
+     * from or chosen on. Origin k forecasts weeks that end k x step weeks before the
+     * data ends. The oldest scoring origin starts its forecast window $horizon weeks
+     * further back than the newest one's end, so the older origins must lie at least
+     * ceil(horizon / step) origins beyond the scoring ones.
+     *
+     * @param  list<BacktestCase>  $cases
+     * @return array{last: int, test_origins: int, first_older: int, test: list<BacktestCase>, older: list<BacktestCase>}|null
+     */
+    private function split(array $cases, int $step, int $horizon): ?array
+    {
+        if ($cases === []) {
+            return null;
+        }
+
+        $last = max(array_column($cases, 'origin'));
+        $testOrigins = max(1, intdiv($last + 1, 3));
+        $firstOlder = $testOrigins - 1 + intdiv($horizon + $step - 1, $step);
+
+        $test = array_values(array_filter($cases, fn (array $case): bool => $case['origin'] < $testOrigins));
+        $older = array_values(array_filter($cases, fn (array $case): bool => $case['origin'] >= $firstOlder));
+
+        if ($test === [] || $older === []) {
+            return null;
+        }
+
+        return [
+            'last' => $last,
+            'test_origins' => $testOrigins,
+            'first_older' => $firstOlder,
+            'test' => $test,
+            'older' => $older,
         ];
     }
 

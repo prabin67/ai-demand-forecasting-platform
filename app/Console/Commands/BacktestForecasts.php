@@ -19,6 +19,7 @@ class BacktestForecasts extends Command
         {--horizon=12 : Weeks forecast from each point}
         {--rules=3x8,3x12,6x12 : Other ways to choose a method, as windows x weeks (for example 3x12), compared with the current rule}
         {--rule-step=4 : Weeks between the windows of those rules}
+        {--final-candidates=exponential_smoothing,1x8,3x12,6x12 : What the final test chooses between, best guess first: method names, or rules as windows x weeks. Empty skips the final test}
         {--output= : Also save the results as JSON, as a file name inside storage/app}';
 
     protected $description = 'Rolling-origin backtest: error and interval coverage of every method, over several past forecast origins';
@@ -59,6 +60,28 @@ class BacktestForecasts extends Command
 
         foreach ($methods as $method) {
             $needs[$method->name()] = $method->minimumHistory();
+        }
+
+        // What the final test may choose from. A rule gets its own row, like the ones above.
+        $candidatesOption = $this->option('final-candidates');
+        $candidates = [];
+
+        $tokens = is_string($candidatesOption) && $candidatesOption !== '' ? explode(',', $candidatesOption) : [];
+
+        foreach ($tokens as $token) {
+            $token = trim($token);
+
+            if (preg_match('/^(\d+)x(\d+)$/', $token, $match) === 1 && (int) $match[1] >= 1 && (int) $match[2] >= 1) {
+                $row = "select_{$match[1]}x{$match[2]}";
+                $selectors[$row] ??= new MethodSelector((int) $match[1], (int) $match[2], $ruleStep);
+                $candidates[] = $row;
+            } elseif (in_array($token, $names, true)) {
+                $candidates[] = $token;
+            } else {
+                $this->error("Candidate \"{$token}\" is neither a method name nor a rule such as 3x12.");
+
+                return self::FAILURE;
+            }
         }
 
         $this->info("Forecasting from up to {$origins} origins, {$step} weeks apart, {$horizon} weeks ahead.");
@@ -189,6 +212,61 @@ class BacktestForecasts extends Command
             );
         }
 
+        $final = null;
+
+        if ($candidates !== []) {
+            $available = array_values(array_filter(array_unique($candidates), fn (string $row): bool => in_array($row, $set['methods'], true)));
+
+            foreach (array_diff($candidates, $available) as $gone) {
+                $this->warn("Left out of the final test: {$gone}. It could not be scored on the same forecasts as the others.");
+            }
+
+            $references = array_values(array_filter(
+                [Backtest::APP_SELECTION, ...$names],
+                fn (string $row): bool => in_array($row, $set['methods'], true),
+            ));
+
+            $final = $available === [] ? null : $backtest->finalTest($compared, $available, $references, $step, $horizon);
+
+            $this->newLine();
+
+            if ($final === null) {
+                $this->warn('Too few origins for a final test. It needs older origins to choose on and newer ones kept aside. Try --origins=10.');
+            } else {
+                $this->info(sprintf(
+                    'Final untouched test: the choice is made on the %d older origins (%d forecasts) and only then scored on the %d newest (%d forecasts). The %d origins between them are skipped, so no week the newest origins forecast was seen when choosing.',
+                    $final['choice_origins'],
+                    $final['choice_cases'],
+                    $final['test_origins'],
+                    $final['test_cases'],
+                    $final['skipped_origins'],
+                ));
+
+                $this->line('Choice, on the older origins only (lowest mean WAPE wins; a tie goes to the one listed first):');
+                $this->table(
+                    ['Candidate', 'WAPE (mean ± sd over origins)', 'MASE (mean ± sd)'],
+                    array_map(fn (string $name): array => [
+                        $name.($name === $final['chosen'] ? '  <- chosen' : ''),
+                        $this->spread($final['candidates'][$name]['wape'], true),
+                        $this->spread($final['candidates'][$name]['mase'], false),
+                    ], array_keys($final['candidates'])),
+                );
+
+                $this->line("Chosen: {$final['chosen']}. Scored once on the newest origins, next to the single methods and the rule the application uses (these played no part in the choice):");
+                $this->table(
+                    ['Row', 'WAPE (mean ± sd over origins)', 'MASE (mean ± sd)', '80% interval coverage'],
+                    array_map(fn (string $name): array => [
+                        $name.($name === $final['chosen'] ? '  <- chosen' : ''),
+                        $this->spread($final['test'][$name]['wape'], true),
+                        $this->spread($final['test'][$name]['mase'], false),
+                        $this->percent($final['test'][$name]['coverage']),
+                    ], array_keys($final['test'])),
+                );
+
+                $this->line('The spread is over only '.$final['test_origins'].' origins whose forecast windows overlap, so read it as rough. This reports which rule would have been chosen; it does not change what the application does.');
+            }
+        }
+
         $output = $this->option('output');
 
         if (is_string($output) && $output !== '') {
@@ -207,6 +285,7 @@ class BacktestForecasts extends Command
                 'by_horizon' => $byHorizon,
                 'chosen_by_rule' => $chosen,
                 'calibration' => $calibration,
+                'final_test' => $final,
             ], JSON_PRETTY_PRINT));
 
             $this->info("Saved {$path}");
