@@ -307,21 +307,17 @@ test('a higher service level costs more to hold per year', function () {
     expect($cost($rows[count($rows) - 1]))->toBeGreaterThan($cost($rows[0]));
 });
 
-test('blank or silly cost input falls back instead of failing', function () {
+test('a blank cost per order sizes orders by weeks of cover, and input that is not a number is refused', function () {
     $rec = costScreenRecommendation($this->org);
 
     Livewire::actingAs($this->user)
         ->test(WhatIf::class, ['recommendation' => $rec])
-        ->set('orderCost', 'abc')
+        ->set('orderCost', '')
         ->assertHasNoErrors()
         ->assertViewHas('scenario', fn ($s) => $s['economic_order_quantity'] === null)
-        ->set('orderCost', 100)
-        ->set('holdingRate', 5000)
-        ->assertHasNoErrors()
-        ->assertViewHas('scenario', fn ($s) => is_finite($s['annual_holding_cost']))
-        ->set('holdingRate', '')
-        ->assertHasNoErrors()
-        ->assertViewHas('scenario', fn ($s) => is_finite($s['reorder_point']));
+        ->set('orderCost', 'abc')
+        ->assertHasErrors('orderCost')
+        ->assertViewHas('scenario', fn ($s) => $s['economic_order_quantity'] === null);
 });
 
 test('resetting the screen returns the cost inputs to the current plan', function () {
@@ -336,4 +332,167 @@ test('resetting the screen returns the cost inputs to the current plan', functio
         ->call('resetScenario')
         ->assertSet('orderCost', fn ($value) => (float) $value === 100.0)
         ->assertSet('holdingRate', fn ($value) => (float) $value === 20.0);
+});
+
+// --- what-if screen: the review's N1, N2 and N3
+
+/** @return array<string, array{label: string, base: string, scenario: string, change: string}> */
+function whatIfRows($component): array
+{
+    return collect($component->viewData('rows'))->keyBy('label')->all();
+}
+
+test('the cost rows show the scenario value when the current plan was not sized by cost', function () {
+    $rec = costScreenRecommendation($this->org);
+
+    expect($rec->economic_order_quantity)->toBeNull();
+
+    $rows = whatIfRows(
+        Livewire::actingAs($this->user)
+            ->test(WhatIf::class, ['recommendation' => $rec])
+            ->set('orderCost', 100),
+    );
+
+    $currency = config('foresight.currency');
+
+    foreach (['Economic order quantity', 'Order size used (units)', 'Order cycle (weeks)', "Yearly ordering cost ({$currency})", "Yearly holding cost ({$currency})", "Yearly total ({$currency})"] as $label) {
+        expect($rows)->toHaveKey($label)
+            ->and($rows[$label]['scenario'])->not->toBe('—')
+            ->and($rows[$label]['base'])->toBe('—')
+            ->and($rows[$label]['change'])->toBe('');
+    }
+});
+
+test('the order cycle row is filled in for a plan that was sized by cost', function () {
+    config(['inventory.default_order_cost' => 100]);
+
+    $rec = costScreenRecommendation($this->org);
+
+    $rows = whatIfRows(
+        Livewire::actingAs($this->user)->test(WhatIf::class, ['recommendation' => $rec]),
+    );
+
+    expect($rows['Order cycle (weeks)']['scenario'])->not->toBe('—')
+        ->and($rows['Economic order quantity']['base'])->not->toBe('—')
+        ->and($rows['Economic order quantity']['scenario'])->toBe($rows['Economic order quantity']['base']);
+});
+
+test('without an order cost the cost rows are left out', function () {
+    $rec = costScreenRecommendation($this->org);
+
+    $rows = whatIfRows(Livewire::actingAs($this->user)->test(WhatIf::class, ['recommendation' => $rec]));
+
+    expect($rows)->not->toHaveKey('Economic order quantity')
+        ->and($rows)->not->toHaveKey('Order cycle (weeks)');
+});
+
+test('a huge cost per order says the order size is capped and shows the size actually used', function () {
+    $rec = costScreenRecommendation($this->org);
+
+    $component = Livewire::actingAs($this->user)
+        ->test(WhatIf::class, ['recommendation' => $rec])
+        ->set('orderCost', 1000000000)
+        ->assertHasNoErrors()
+        ->assertSee('capped at the limit of 26 weeks');
+
+    $sizing = $component->viewData('sizing');
+
+    expect($sizing['weeks'])->toEqualWithDelta(26.0, 0.001)
+        ->and($sizing['lot'])->toBeLessThan($sizing['eoq'])
+        ->and($sizing['reason'])->toContain('26 weeks');
+});
+
+test('an ordinary cost per order is not described as capped', function () {
+    $rec = costScreenRecommendation($this->org);
+
+    $sizing = Livewire::actingAs($this->user)
+        ->test(WhatIf::class, ['recommendation' => $rec])
+        ->set('orderCost', 100)
+        ->viewData('sizing');
+
+    // Whatever the cycle comes to, it stays inside the limits and is never called capped at the top.
+    expect($sizing['weeks'])->toBeGreaterThanOrEqual(1.0)->toBeLessThanOrEqual(26.0)
+        ->and((string) $sizing['reason'])->not->toContain('capped');
+});
+
+test('a very small cost per order says the order size was raised to the shortest cycle', function () {
+    $rec = costScreenRecommendation($this->org);
+
+    $component = Livewire::actingAs($this->user)
+        ->test(WhatIf::class, ['recommendation' => $rec])
+        ->set('orderCost', 0.01)
+        ->assertHasNoErrors()
+        ->assertSee('raised to the minimum of 1 week');
+
+    $sizing = $component->viewData('sizing');
+
+    expect($sizing['weeks'])->toEqualWithDelta(1.0, 0.001)
+        ->and($sizing['lot'])->toBeGreaterThan($sizing['eoq']);
+});
+
+test('a cost per order that is zero, negative or too large is refused and the last good scenario stays', function () {
+    $rec = costScreenRecommendation($this->org);
+
+    $component = Livewire::actingAs($this->user)
+        ->test(WhatIf::class, ['recommendation' => $rec])
+        ->set('orderCost', 100);
+
+    $good = $component->viewData('scenario')['economic_order_quantity'];
+
+    expect($good)->not->toBeNull();
+
+    foreach (['-100', '0', '0.001', 5000000000] as $bad) {
+        $component->set('orderCost', $bad)
+            ->assertHasErrors('orderCost')
+            ->assertViewHas('scenario', fn ($s) => abs($s['economic_order_quantity'] - $good) < 0.001);
+    }
+
+    $component->set('orderCost', 250)
+        ->assertHasNoErrors()
+        ->assertViewHas('scenario', fn ($s) => $s['economic_order_quantity'] > $good);
+});
+
+test('a bad cost per order when none was set leaves orders sized by weeks of cover', function () {
+    $rec = costScreenRecommendation($this->org);
+
+    Livewire::actingAs($this->user)
+        ->test(WhatIf::class, ['recommendation' => $rec])
+        ->set('orderCost', '-100')
+        ->assertHasErrors('orderCost')
+        ->assertViewHas('scenario', fn ($s) => $s['economic_order_quantity'] === null
+            && $s['recommended_quantity'] == $rec->recommended_quantity);
+});
+
+test('a holding cost that is blank, zero, negative or above 100 percent is refused', function () {
+    $rec = costScreenRecommendation($this->org);
+
+    $component = Livewire::actingAs($this->user)
+        ->test(WhatIf::class, ['recommendation' => $rec])
+        ->set('orderCost', 100);
+
+    $good = $component->viewData('scenario')['economic_order_quantity'];
+
+    foreach (['0', '-5', '500', '', 'abc'] as $bad) {
+        $component->set('holdingRate', $bad)
+            ->assertHasErrors('holdingRate')
+            ->assertViewHas('scenario', fn ($s) => abs($s['economic_order_quantity'] - $good) < 0.001);
+    }
+
+    $component->set('holdingRate', 40)
+        ->assertHasNoErrors()
+        ->assertViewHas('scenario', fn ($s) => $s['economic_order_quantity'] < $good);
+});
+
+test('resetting the screen clears the messages and goes back to the current plan', function () {
+    $rec = costScreenRecommendation($this->org);
+
+    Livewire::actingAs($this->user)
+        ->test(WhatIf::class, ['recommendation' => $rec])
+        ->set('orderCost', '-1')
+        ->set('holdingRate', '500')
+        ->assertHasErrors(['orderCost', 'holdingRate'])
+        ->call('resetScenario')
+        ->assertHasNoErrors()
+        ->assertSet('orderCost', '')
+        ->assertViewHas('scenario', fn ($s) => $s['economic_order_quantity'] === null);
 });

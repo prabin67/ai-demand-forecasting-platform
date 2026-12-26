@@ -6,6 +6,7 @@ use App\Models\DemandForecast;
 use App\Models\ReorderRecommendation;
 use App\Models\ReorderRule;
 use App\Models\SupplierProduct;
+use App\Services\Inventory\InventoryMath;
 use App\Services\Inventory\ReorderCalculator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -40,6 +41,16 @@ class WhatIf extends Component
     /** @var float|int|string|null */
     public $holdingRate = '';
 
+    // The last cost values that passed validation. The scenario is calculated from these, so a
+    // bad entry shows its message and leaves the last good scenario on screen.
+    /** @var float|int|string|null */
+    #[Locked]
+    public $appliedOrderCost = '';
+
+    /** @var float|int|string|null */
+    #[Locked]
+    public $appliedHoldingRate = '';
+
     public function mount(ReorderRecommendation $recommendation): void
     {
         $this->authorize('reorder.view');
@@ -48,8 +59,46 @@ class WhatIf extends Component
         $this->loadBaseline($recommendation);
     }
 
+    /** @return array<string, array<int, string>> */
+    protected function rules(): array
+    {
+        return [
+            // Blank is allowed: it means orders are sized by weeks of cover.
+            'orderCost' => ['nullable', 'numeric', 'min:0.01', 'max:1000000000'],
+            'holdingRate' => ['required', 'numeric', 'between:0.1,100'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    protected function messages(): array
+    {
+        return [
+            'orderCost.numeric' => 'Enter the cost per order as a number, or leave it blank to size orders by weeks of cover.',
+            'orderCost.min' => 'The cost per order must be at least 0.01. Leave it blank to size orders by weeks of cover.',
+            'orderCost.max' => 'The cost per order is too large. Enter 1,000,000,000 or less.',
+            'holdingRate.required' => 'Enter the holding cost as a percentage between 0.1 and 100.',
+            'holdingRate.numeric' => 'Enter the holding cost as a number between 0.1 and 100.',
+            'holdingRate.between' => 'The holding cost must be between 0.1% and 100% of the unit cost a year.',
+        ];
+    }
+
+    public function updatedOrderCost(): void
+    {
+        $this->resetErrorBag('orderCost');
+        $this->validateOnly('orderCost');
+        $this->appliedOrderCost = $this->orderCost;
+    }
+
+    public function updatedHoldingRate(): void
+    {
+        $this->resetErrorBag('holdingRate');
+        $this->validateOnly('holdingRate');
+        $this->appliedHoldingRate = $this->holdingRate;
+    }
+
     public function resetScenario(): void
     {
+        $this->resetErrorBag();
         $this->loadBaseline(ReorderRecommendation::findOrFail($this->recommendationId));
     }
 
@@ -70,6 +119,9 @@ class WhatIf extends Component
             (float) ($rec->holding_cost_rate ?? config('inventory.default_holding_rate', 0.2)) * 100,
             1,
         );
+
+        $this->appliedOrderCost = $this->orderCost;
+        $this->appliedHoldingRate = $this->holdingRate;
     }
 
     private function source(ReorderRecommendation $rec): ?SupplierProduct
@@ -101,6 +153,7 @@ class WhatIf extends Component
         if ($weekly === []) {
             return view('livewire.recommendations.what-if', [
                 'rec' => $rec, 'scenario' => null, 'rows' => [], 'tradeoff' => [], 'assumptions' => [],
+                'sizing' => null, 'orderCostSet' => false,
             ]);
         }
 
@@ -123,10 +176,10 @@ class WhatIf extends Component
         $unitCost = $cost === null ? null : (float) $cost;
 
         // Orders are sized by cost only when there is an order cost and a unit cost to hold stock at.
-        $orderCost = is_numeric($this->orderCost) && (float) $this->orderCost > 0
-            ? min(1_000_000_000.0, (float) $this->orderCost)
+        $orderCost = is_numeric($this->appliedOrderCost) && (float) $this->appliedOrderCost > 0
+            ? min(1_000_000_000.0, (float) $this->appliedOrderCost)
             : null;
-        $holdingRate = $this->number($this->holdingRate, (float) config('inventory.default_holding_rate', 0.2) * 100, 0, 100) / 100;
+        $holdingRate = $this->number($this->appliedHoldingRate, (float) config('inventory.default_holding_rate', 0.2) * 100, 0, 100) / 100;
         $holdingPerUnit = $unitCost === null ? null : $holdingRate * $unitCost;
 
         $run = fn (float $level) => ReorderCalculator::calculate(
@@ -161,10 +214,14 @@ class WhatIf extends Component
             ];
         })->all();
 
+        $sizing = $this->sizing($scenario, $minimum, $multiple);
+
         return view('livewire.recommendations.what-if', [
             'rec' => $rec,
             'scenario' => $scenario,
-            'rows' => $this->rows($rec, $scenario, $unitCost),
+            'rows' => $this->rows($rec, $scenario, $unitCost, $sizing),
+            'sizing' => $sizing,
+            'orderCostSet' => $orderCost !== null,
             'tradeoff' => $tradeoff,
             'assumptions' => [
                 'position' => number_format($rec->inventory_position, 0),
@@ -172,6 +229,41 @@ class WhatIf extends Component
                 'multiple' => $multiple,
             ],
         ]);
+    }
+
+    /**
+     * What order size the cost model arrived at, and what the screen actually uses.
+     * The cheapest size is rounded to the supplier's minimum and multiple, then kept between
+     * the shortest and longest cycle allowed, so the two can differ and the screen says why.
+     *
+     * @param  array<string, mixed>  $s
+     * @return array{eoq: float, lot: float, weeks: float, reason: string|null}|null
+     */
+    private function sizing(array $s, int $minimum, ?int $multiple): ?array
+    {
+        $eoq = $s['economic_order_quantity'];
+        $weeks = $s['order_cycle_weeks'];
+
+        if ($eoq === null || $weeks === null || $weeks <= 0) {
+            return null;
+        }
+
+        $shortest = (float) config('inventory.min_cycle_weeks', 1);
+        $longest = (float) config('inventory.max_cycle_weeks', 26);
+
+        // The lot used is the gap between the order-up-to level and the reorder point.
+        $lot = $s['order_up_to_level'] - $s['reorder_point'];
+        $demandPerWeek = $lot / $weeks;
+        $wanted = $demandPerWeek > 0 ? InventoryMath::orderQuantity($eoq, $minimum, $multiple) / $demandPerWeek : $weeks;
+
+        $reason = match (true) {
+            $wanted > $longest => 'capped at the limit of '.rtrim(rtrim(number_format($longest, 1), '0'), '.').' weeks',
+            $wanted < $shortest => 'raised to the minimum of '.rtrim(rtrim(number_format($shortest, 1), '0'), '.').($shortest == 1.0 ? ' week' : ' weeks'),
+            abs($lot - $eoq) >= 0.5 => "rounded to the supplier's minimum and multiple",
+            default => null,
+        };
+
+        return ['eoq' => (float) $eoq, 'lot' => (float) $lot, 'weeks' => (float) $weeks, 'reason' => $reason];
     }
 
     private function number(mixed $value, float $fallback, float $min, float $max): float
@@ -185,13 +277,20 @@ class WhatIf extends Component
      * Rows are formatted here so the view stays plain markup.
      *
      * @param  array<string, mixed>  $s
+     * @param  array{eoq: float, lot: float, weeks: float, reason: string|null}|null  $sizing
      * @return array<int, array{label: string, base: string, scenario: string, change: string}>
      */
-    private function rows(ReorderRecommendation $rec, array $s, ?float $unitCost): array
+    private function rows(ReorderRecommendation $rec, array $s, ?float $unitCost, ?array $sizing = null): array
     {
         $row = function (string $label, ?float $base, ?float $now, int $decimals = 0, string $suffix = ''): array {
-            if ($base === null || $now === null) {
+            // Nothing to show for the scenario: blank both columns.
+            if ($now === null) {
                 return ['label' => $label, 'base' => '—', 'scenario' => '—', 'change' => ''];
+            }
+
+            // The current plan has no value (for example it was not sized by cost): show the scenario alone.
+            if ($base === null) {
+                return ['label' => $label, 'base' => '—', 'scenario' => number_format($now, $decimals).$suffix, 'change' => ''];
             }
 
             $diff = $now - $base;
@@ -233,6 +332,7 @@ class WhatIf extends Component
                 : $rec->annual_ordering_cost + $rec->annual_holding_cost;
 
             $rows[] = $row('Economic order quantity', $rec->economic_order_quantity, $s['economic_order_quantity']);
+            $rows[] = $row('Order size used (units)', null, $sizing['lot'] ?? null);
             $rows[] = $row('Order cycle (weeks)', null, $s['order_cycle_weeks'], 1);
             $rows[] = $row("Yearly ordering cost ({$currency})", $rec->annual_ordering_cost, $s['annual_ordering_cost']);
             $rows[] = $row("Yearly holding cost ({$currency})", $rec->annual_holding_cost, $s['annual_holding_cost']);

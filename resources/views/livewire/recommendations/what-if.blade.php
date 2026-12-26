@@ -65,14 +65,14 @@
 
                     <flux:input
                         wire:model.live.debounce.500ms="orderCost"
-                        type="number" step="0.01" min="0"
+                        type="number" step="0.01" min="0.01"
                         label="Cost per order"
                         description="Shipping, handling and admin each time an order is placed, in your currency. Blank sizes orders by weeks of cover instead."
                     />
 
                     <flux:input
                         wire:model.live.debounce.500ms="holdingRate"
-                        type="number" step="0.5" min="0" max="100"
+                        type="number" step="0.5" min="0.1" max="100"
                         label="Holding cost per year (% of unit cost)"
                         description="What it costs to keep a unit in stock for a year."
                     />
@@ -105,21 +105,36 @@
                     </table>
                 </div>
 
-                @if ($scenario['economic_order_quantity'] !== null)
+                @if ($sizing !== null)
                     <div class="rounded-lg border border-zinc-200 p-4 text-sm dark:border-zinc-700">
                         <flux:heading size="sm" class="mb-1">Order size by cost</flux:heading>
                         <p>
                             The cheapest order size over a year is about
-                            <span class="font-semibold tabular-nums">{{ number_format($scenario['economic_order_quantity'], 0) }}</span>
-                            units, which is
-                            <span class="font-semibold tabular-nums">{{ number_format($scenario['order_cycle_weeks'], 1) }}</span>
-                            weeks of demand. A smaller order means paying for orders more often; a larger one means holding more stock.
-                            Yearly cost at that size:
+                            <span class="font-semibold tabular-nums">{{ number_format($sizing['eoq'], 0) }}</span>
+                            units.
+                            @if ($sizing['reason'])
+                                The order size used here is
+                                <span class="font-semibold tabular-nums">{{ number_format($sizing['lot'], 0) }}</span>
+                                units, which is
+                                <span class="font-semibold tabular-nums">{{ number_format($sizing['weeks'], 1) }}</span>
+                                weeks of demand, {{ $sizing['reason'] }}.
+                            @else
+                                That is
+                                <span class="font-semibold tabular-nums">{{ number_format($sizing['weeks'], 1) }}</span>
+                                weeks of demand.
+                            @endif
+                            A smaller order means paying for orders more often; a larger one means holding more stock.
+                            Yearly cost at the order size used:
                             <span class="font-semibold tabular-nums">{{ config('foresight.currency') }} {{ number_format($scenario['annual_ordering_cost'] + $scenario['annual_holding_cost'], 0) }}</span>
                             ({{ number_format($scenario['annual_ordering_cost'], 0) }} ordering, {{ number_format($scenario['annual_holding_cost'], 0) }} holding, including safety stock).
                             The supplier's minimum and multiple can make the real order larger.
                         </p>
                     </div>
+                @elseif ($orderCostSet)
+                    <p class="text-xs text-zinc-500">
+                        Orders are sized by weeks of cover because the product has no unit cost to hold stock at,
+                        or no demand is forecast. Add a unit cost to size orders by cost.
+                    </p>
                 @else
                     <p class="text-xs text-zinc-500">
                         Orders are sized by weeks of cover. Enter a cost per order (and make sure the product has a unit cost)
