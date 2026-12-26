@@ -38,7 +38,8 @@ class BacktestForecasts extends Command
         $horizon = max(1, (int) $this->option('horizon'));
         $ruleStep = max(1, (int) $this->option('rule-step'));
 
-        $selectors = [Backtest::APP_SELECTION => new MethodSelector];
+        // The row named after the app uses the selector the app itself uses, so it is always the real rule.
+        $selectors = [Backtest::APP_SELECTION => $engine->selector()];
         $rulesOption = $this->option('rules');
         $rules = is_string($rulesOption) && $rulesOption !== '' ? explode(',', $rulesOption) : [];
 
@@ -62,6 +63,7 @@ class BacktestForecasts extends Command
 
         $this->info("Forecasting from up to {$origins} origins, {$step} weeks apart, {$horizon} weeks ahead.");
         $this->line('Methods: '.implode(', ', $names));
+        $this->line('app_selection is the rule the application uses: '.$this->appRule().'.');
 
         $cases = $backtest->cases($builder->build($organization->id), $methods, $origins, $step, $horizon, selectors: $selectors);
 
@@ -102,7 +104,7 @@ class BacktestForecasts extends Command
             ))));
         }
 
-        $this->line('app_selection is the current rule: one window of 8 weeks. select_KxL scores each method on K windows of L weeks, '.$ruleStep.' weeks apart, and takes the lowest mean error.');
+        $this->line('select_KxL scores each method on K windows of L weeks, '.$ruleStep.' weeks apart, and takes the lowest mean error.');
 
         $summary = $backtest->summarise($compared, $set['methods']);
         $byHorizon = $backtest->byHorizon($compared, $set['methods'], $horizon);
@@ -211,6 +213,22 @@ class BacktestForecasts extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** The selection rule from the same settings that ForecastEngine::selector() reads. */
+    private function appRule(): string
+    {
+        $windows = (int) config('forecasting.selection.windows', 3);
+        $length = (int) config('forecasting.selection.length', 12);
+        $step = (int) config('forecasting.selection.step', 4);
+
+        return sprintf(
+            '%d %s of %d weeks, %d weeks apart, lowest mean error',
+            $windows,
+            $windows === 1 ? 'window' : 'windows',
+            $length,
+            $step,
+        );
     }
 
     private function change(?float $before, ?float $after): string

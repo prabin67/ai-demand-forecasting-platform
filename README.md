@@ -49,7 +49,7 @@ flowchart LR
 
 - Built-in PHP methods: naive, seasonal naive, moving average and exponential smoothing.
 - An optional Python service adds damped Holt, Holt-Winters, ARIMA with Fourier terms (statsmodels) and a gradient-boosted tree model (scikit-learn). If it is switched off or unavailable, the PHP methods are used.
-- Each product is tested on recent weeks the model has not seen. The error is measured as WAPE, and the method that predicted those weeks best is kept for that product.
+- Each method is scored on 3 windows of 12 weeks, 4 weeks apart, all before the latest 8 weeks. The method with the lowest mean absolute error is kept for that product. The accuracy shown on screen is measured on the latest 8 weeks, which play no part in that choice.
 
 ### Inventory logic
 
