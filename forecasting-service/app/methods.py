@@ -28,7 +28,9 @@ def _guard(function):
         except Unavailable:
             raise
         except Exception as error:
-            raise Unavailable(f"{function.__name__} could not be fitted: {error}") from error
+            raise Unavailable(
+                f"{function.__name__} could not be fitted: {error}"
+            ) from error
 
     return wrapper
 
@@ -68,7 +70,9 @@ def holt_damped(history, horizon):
 @_guard
 def holt_winters(history, horizon):
     if len(history) < 2 * SEASON:
-        raise Unavailable(f"Needs at least {2 * SEASON} weeks (two full years) of history.")
+        raise Unavailable(
+            f"Needs at least {2 * SEASON} weeks (two full years) of history."
+        )
 
     y = np.asarray(history, dtype=float)
 

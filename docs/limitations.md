@@ -18,11 +18,30 @@ Figures quoted here come from the project's own commands: `forecast:backtest`, `
 - Seasonal methods did not help: seasonal naive scored 83.1% and `arima_fourier` 69.7%. With two years of history a yearly pattern cannot be learned reliably.
 - Gradient boosting, the one machine-learning method among the candidates, scored 64.9% (MASE 0.82). That is better than naive, seasonal naive and `arima_fourier`, and worse than exponential smoothing, moving average and damped Holt. The selection rule chose it for 4% of the products, and adding it left the rule's score unchanged at 61.6%. With one to two years of noisy weekly sales per product there is little for it to learn from.
 
+**Final test on weeks not used to choose** (the older 5 of 10 origins choose, 2 in between are skipped, the newest 3 origins are scored once):
+
+| Choice on the older origins (500 forecasts) | WAPE |
+|---|---|
+| always exponential smoothing (chosen) | 58.7% |
+| selection rule, 6 windows x 12 weeks | 60.7% |
+| selection rule, 3 windows x 12 weeks (the app's rule) | 63.2% |
+| selection rule, 1 window x 8 weeks (the old rule) | 66.3% |
+
+| Scored once on the newest 3 origins (300 forecasts) | WAPE | MASE | Coverage |
+|---|---|---|---|
+| exponential smoothing (chosen) | 53.9% | 0.78 | 79.4% |
+| app selection, 3 windows x 12 weeks | 57.7% | 0.84 | 76.5% |
+
+- The headline result is the chosen row, 53.9%. Damped Holt scored 53.7% on the same weeks, but it was not one of the four candidates, so it cannot be the result.
+- The test is untouched by the code, but not unseen by me. The candidates and their order were set after I had seen the earlier backtest, which included these weeks. The conclusion does not rest on that, because exponential smoothing also has the lowest error on the older origins alone.
+- The test is small. Only 3 origins are scored, and they overlap, so a gap of a point or two is noise. A rerun on another computer made the same choice, with numbers within 0.1 points.
+- **What it means for the app.** On this data, one simple method beat the per-product rule by about 4 points. The app still uses the per-product rule, on purpose. On the seasonal demo data the rule wins clearly (10.4% against 19.1% for exponential smoothing alone), and a fixed method would be wrong for a business with seasonal products. The cost on data like the real file is that the rule is a few points worse than the best single method.
+
 **Things that make the real-data result look better than it is**
 
 1. The 100 products were chosen because they sold in at least 70% of weeks. They make up about 20% of all units sold. Slow and intermittent products are left out, and those are the hardest to forecast.
 2. No outliers were removed, and nothing was done about weeks when a product was out of stock. A week with no sales may mean no demand or no stock; the data cannot tell them apart.
-3. The method (and the selection rule) was judged on the same backtest that is reported. This is slightly optimistic. A final untouched test period was not kept back.
+3. The method (and the selection rule) was first judged on the same backtest that is reported, which is slightly optimistic. A final test was then run on weeks not used to choose (see "Final test" below). It is small, and the weeks had been seen: I named the candidates after looking at the earlier backtest, which included the newest weeks.
 4. Prices in the file are in pounds. The app shows its own currency symbol, so cost figures on that organisation are labels, not real conversions.
 
 ## 2. Forecasting
@@ -31,7 +50,7 @@ Figures quoted here come from the project's own commands: `forecast:backtest`, `
 - **Demand is taken from sales.** Lost sales, promotions, price changes and holidays are not modelled.
 - **Minimum history.** A product needs at least 28 weeks (training, selection and a test window of 8 weeks). New products get no forecast.
 - **Holt-Winters is only offered with more than two years of history.** With less, the app uses the other methods. On the 104-week real file it never runs.
-- **The method is chosen per product on past errors.** The rule scores each method on 3 windows of 12 weeks, 4 weeks apart, and takes the lowest mean error. It is more stable than one short window but still a choice made from limited data. No single method won on both datasets; the rule is a safeguard against picking the wrong one, not a guarantee of picking the best one.
+- **The method is chosen per product on past errors.** The rule scores each method on 3 windows of 12 weeks, 4 weeks apart, and takes the lowest mean error. It is more stable than one short window but still a choice made from limited data. No single method won on both datasets; the rule is a safeguard against picking the wrong one, not a guarantee of picking the best one. On the real data it lost to always using exponential smoothing (see the final test in section 1).
 - **Only one machine-learning method is offered, and it learns from one product at a time.** Gradient boosting is a candidate like the others and wins only where its backtest error is lowest. A model trained across all products, which could share patterns between them, is not built. The forecasting code handles one product at a time, so that model would need changes to the forecast run, the selector and the backtest.
 
 ## 3. Intervals and safety stock
@@ -66,8 +85,9 @@ Figures quoted here come from the project's own commands: `forecast:backtest`, `
 
 ## 6. What would come next
 
-1. Keep a final test period that is never used to choose methods or rules.
-2. Measure errors on lead-time demand totals, not only weekly values.
-3. Use the calibrated width, or a correlated-error model, for safety stock.
-4. Add a stock-out cost so the service level can be optimised.
-5. Handle slow and intermittent products with a method made for them.
+1. Add a setting to use one fixed method for an organisation (for example exponential smoothing), next to the per-product choice. The final test shows it would help on data like the real file.
+2. Repeat the final test with a longer history and more origins, with the candidate list written down before any backtest is run.
+3. Measure errors on lead-time demand totals, not only weekly values.
+4. Use the calibrated width, or a correlated-error model, for safety stock.
+5. Add a stock-out cost so the service level can be optimised.
+6. Handle slow and intermittent products with a method made for them.

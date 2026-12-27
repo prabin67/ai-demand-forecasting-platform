@@ -8,7 +8,9 @@ def seasonal_weeks(count, seed=11):
     """Demand with a trend, a yearly pattern and some noise."""
     rng = np.random.default_rng(seed)
     t = np.arange(count)
-    base = 50 + 0.1 * t + 20 * np.sin(2 * np.pi * t / 52) + 8 * np.cos(4 * np.pi * t / 52)
+    base = (
+        50 + 0.1 * t + 20 * np.sin(2 * np.pi * t / 52) + 8 * np.cos(4 * np.pi * t / 52)
+    )
 
     return [float(v) for v in np.maximum(0, np.round(base + rng.normal(0, 6, count)))]
 
@@ -62,7 +64,9 @@ def test_the_size_of_the_numbers_does_not_change_the_forecast():
     large = [v * 1000 for v in small]
 
     np.testing.assert_allclose(
-        gradient_boosting(large, 4), np.array(gradient_boosting(small, 4)) * 1000, rtol=1e-6
+        gradient_boosting(large, 4),
+        np.array(gradient_boosting(small, 4)) * 1000,
+        rtol=1e-6,
     )
 
 

@@ -51,19 +51,31 @@ def test_health_lists_methods():
 
 
 def test_short_history_returns_422_not_a_server_error():
-    response = client.post("/forecast", json={"method": "arima_fourier", "history": [1.0] * 10, "horizon": 4})
+    response = client.post(
+        "/forecast",
+        json={"method": "arima_fourier", "history": [1.0] * 10, "horizon": 4},
+    )
 
     assert response.status_code == 422
 
 
 def test_unknown_method_returns_404():
-    response = client.post("/forecast", json={"method": "magic", "history": [1.0] * 20, "horizon": 4})
+    response = client.post(
+        "/forecast", json={"method": "magic", "history": [1.0] * 20, "horizon": 4}
+    )
 
     assert response.status_code == 404
 
 
 def test_forecast_returns_one_value_per_period():
-    response = client.post("/forecast", json={"method": "holt_damped", "history": [float(i % 7) for i in range(30)], "horizon": 6})
+    response = client.post(
+        "/forecast",
+        json={
+            "method": "holt_damped",
+            "history": [float(i % 7) for i in range(30)],
+            "horizon": 6,
+        },
+    )
 
     assert response.status_code == 200
     assert len(response.json()["forecast"]) == 6
@@ -73,7 +85,10 @@ def test_token_is_enforced_when_configured(monkeypatch):
     monkeypatch.setenv("FORECAST_SERVICE_TOKEN", "secret")
 
     assert client.get("/health").status_code == 401
-    assert client.get("/health", headers={"X-Service-Token": "secret"}).status_code == 200
+    assert (
+        client.get("/health", headers={"X-Service-Token": "secret"}).status_code == 200
+    )
+
 
 def test_service_refuses_to_start_without_a_token(monkeypatch):
     monkeypatch.delenv("FORECAST_SERVICE_TOKEN", raising=False)
@@ -86,5 +101,9 @@ def test_service_refuses_to_start_without_a_token(monkeypatch):
 def test_a_wrong_token_is_rejected_and_the_right_one_accepted(monkeypatch):
     monkeypatch.setenv("FORECAST_SERVICE_TOKEN", "secret")
 
-    assert client.get("/health", headers={"X-Service-Token": "wrong"}).status_code == 401
-    assert client.get("/health", headers={"X-Service-Token": "secret"}).status_code == 200
+    assert (
+        client.get("/health", headers={"X-Service-Token": "wrong"}).status_code == 401
+    )
+    assert (
+        client.get("/health", headers={"X-Service-Token": "secret"}).status_code == 200
+    )

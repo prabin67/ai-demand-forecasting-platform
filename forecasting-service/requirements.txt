@@ -44,4 +44,4 @@ threadpoolctl==3.8.0
 typing-inspection==0.4.4
 typing_extensions==4.16.0
 tzdata==2026.5
-wrapt==2.5.1rc1
+wrapt==2.5.2
